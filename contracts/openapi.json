@@ -1,0 +1,59 @@
+{
+  "info": {
+    "description": "API central de MotoStock. Contrato comercial se habilita en fases posteriores.",
+    "title": "MotoStock API",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/v1/health/live": {
+      "get": {
+        "operationId": "live_api_v1_health_live_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Live Api V1 Health Live Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Proceso vivo",
+        "tags": [
+          "salud"
+        ]
+      }
+    },
+    "/api/v1/health/ready": {
+      "get": {
+        "operationId": "ready_api_v1_health_ready_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "Response Ready Api V1 Health Ready Get"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "503": {
+            "description": "Base de datos no disponible"
+          }
+        },
+        "summary": "Proceso listo (incluye PostgreSQL)",
+        "tags": [
+          "salud"
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,79 @@
+name: backend
+
+on:
+  push:
+    paths:
+      - "backend/**"
+      - "scripts/**"
+      - "contracts/**"
+      - ".github/workflows/backend.yml"
+  pull_request:
+    paths:
+      - "backend/**"
+      - "scripts/**"
+      - "contracts/**"
+      - ".github/workflows/backend.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  calidad:
+    name: Lint, tipado y pruebas con PostgreSQL 17
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: motostock_test
+          POSTGRES_USER: motostock
+          POSTGRES_PASSWORD: motostock_ci_only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U motostock -d motostock_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DATABASE_URL: postgresql+psycopg://motostock:motostock_ci_only@127.0.0.1:5432/motostock_test
+      APP_ENV: test
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalar uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.12.23"
+          enable-cache: true
+
+      - name: Instalar Python 3.13
+        run: uv python install 3.13
+
+      - name: Sincronizar dependencias
+        working-directory: backend
+        run: uv sync --frozen
+
+      - name: Ruff
+        working-directory: backend
+        run: uv run ruff check app tests
+
+      - name: mypy
+        working-directory: backend
+        run: uv run mypy app tests
+
+      - name: Migraciones desde vacío y re-upgrade
+        working-directory: backend
+        run: |
+          uv run alembic upgrade head
+          uv run alembic downgrade base
+          uv run alembic upgrade head
+
+      - name: Pruebas unitarias y de integración
+        working-directory: backend
+        run: uv run pytest -q
+
+      - name: Exportar OpenAPI y comparar con el contrato versionado
+        run: |
+          uv run --project backend python scripts/exportar_openapi.py
+          git diff --exit-code contracts/openapi.json

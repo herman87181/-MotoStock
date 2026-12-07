@@ -1,0 +1,64 @@
+name: motostock
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-motostock}
+      POSTGRES_USER: ${POSTGRES_USER:-motostock}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-motostock_dev_only}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - motostock_db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-motostock} -d ${POSTGRES_DB:-motostock}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  db-test:
+    profiles: ["test"]
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: motostock_test
+      POSTGRES_USER: ${POSTGRES_USER:-motostock}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-motostock_dev_only}
+    ports:
+      - "127.0.0.1:5433:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-motostock} -d motostock_test"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
+  backend:
+    build:
+      context: ./backend
+    restart: unless-stopped
+    environment:
+      APP_ENV: ${APP_ENV:-local}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      BUSINESS_TZ: ${BUSINESS_TZ:-America/Lima}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-motostock}:${POSTGRES_PASSWORD:-motostock_dev_only}@db:5432/${POSTGRES_DB:-motostock}
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health/ready', timeout=3)"
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 5s
+
+volumes:
+  motostock_db:

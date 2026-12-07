@@ -1,0 +1,31 @@
+{
+  "version_contrato": 1,
+  "nota": "Datos ficticios para pruebas de contrato; no credenciales ni recursos reales. Los UUID son ejemplos. No sustituye OpenAPI generado.",
+  "alta_producto_offline": {
+    "id": "e89e47c7-45d1-42b6-a3ce-bcf994889eb6",
+    "categoria_id": "8edcb864-52a9-413e-9bc7-389240041ee2",
+    "nombre": "Bujía NGK CR7HSA",
+    "marca": "NGK",
+    "numero_parte": "CR7HSA",
+    "descripcion": "Compatibilidad opcional",
+    "precio_venta_centimos": 1500,
+    "stock_inicial": 25,
+    "stock_minimo": 5,
+    "codigo_interno": "MS-A001-000001",
+    "codigos_fabrica": [],
+    "codigo_interno_barra": {"id": "482c8515-42f2-42b0-a189-8d8885acaf75", "codigo": "MS-A001-000001", "formato": "CODE_128"}
+  },
+  "venta": {
+    "id": "cdd6af05-20b0-4a7c-a654-5f2f5edaf1c2",
+    "codigo_venta": "V-A001-000001",
+    "fecha": "2026-12-07T16:00:00Z",
+    "productos": [{"producto_id": "e89e47c7-45d1-42b6-a3ce-bcf994889eb6", "cantidad": 2, "precio_unitario_centimos": 1500, "version_producto": 1}],
+    "descuento_centimos": 200,
+    "pagos": [{"metodo": "EFECTIVO", "importe_centimos": 1000, "recibido_centimos": 2000}, {"metodo": "YAPE", "importe_centimos": 1800}]
+  },
+  "venta_resultado_esperado": {"subtotal_centimos": 3000, "descuento_centimos": 200, "total_centimos": 2800, "vuelto_centimos": 1000, "stock_anterior": 25, "stock_resultante": 23},
+  "push": {"operaciones": [{"id": "20d74322-43b5-4f21-9a3a-972bb7744c44", "tipo": "REGISTRAR_VENTA", "secuencia_local": 3, "version_control": 1, "fecha_dispositivo": "2026-12-07T16:00:00Z", "contenido": {"id": "cdd6af05-20b0-4a7c-a654-5f2f5edaf1c2", "codigo_venta": "V-A001-000001", "fecha": "2026-12-07T16:00:00Z", "productos": [{"producto_id": "e89e47c7-45d1-42b6-a3ce-bcf994889eb6", "cantidad": 2, "precio_unitario_centimos": 1500, "version_producto": 1}], "descuento_centimos": 200, "pagos": [{"metodo": "EFECTIVO", "importe_centimos": 1000, "recibido_centimos": 2000}, {"metodo": "YAPE", "importe_centimos": 1800}]}}]},
+  "error_stock": {"error": {"codigo": "STOCK_INSUFICIENTE", "mensaje": "El producto no cuenta con suficientes unidades.", "detalles": {"stock_disponible": 3, "cantidad_solicitada": 5}, "request_id": "d8b52244-cc87-4bb5-8f0a-1916cffc2d30"}},
+  "scanner_barcode": {"version": 1, "evento": "scanner.barcode", "id_evento": "36f6b326-3fa7-4461-b02b-11d2e80faf3e", "sesion_id": "27a232cb-a082-4967-b510-a5c48282608a", "datos": {"codigo": "MS-A001-000001", "formato": "CODE_128"}},
+  "scanner_ack": {"version": 1, "evento": "scanner.ack", "id_evento": "891b65bb-80d2-487a-a10c-225e850d19a8", "sesion_id": "27a232cb-a082-4967-b510-a5c48282608a", "datos": {"id_evento_escaneo": "36f6b326-3fa7-4461-b02b-11d2e80faf3e", "resultado": "ACEPTADO", "producto_id": "e89e47c7-45d1-42b6-a3ce-bcf994889eb6"}}
+}
