@@ -138,3 +138,90 @@ posteriores.
 tablas, restricciones, roles `motostock_migraciones`/`motostock_app`, fixtures y
 pruebas de upgrade/downgrade/re-upgrade. No iniciar hasta aprobación del
 propietario.
+
+---
+
+## Trabajo posterior a la fase 0 (sesión OpenCode, sin registrar por su autor)
+
+- **Estado:** `SIN_AUDITAR`. OpenCode implementó backend de fases 1–4 y parte de
+  la fase 6 sin actualizar este documento ni crear ADR, y se detuvo por cuota
+  con el escritorio sin compilar. Todo está sin commit sobre `c83f594`.
+- **Correcciones de la auditoría de fase 0 que sí aplicó:** guarda de base de
+  pruebas (`backend/tests/aislamiento.py`: exige `TEST_DATABASE_URL` terminada
+  en `_test`), roles separados (`infra/postgres/init/01_roles.sh`,
+  `scripts/inicializar_db.sh`, `MIGRATION_DATABASE_URL`), `FLUTTER` en el
+  Makefile, `distributionSha256Sum` en Gradle.
+
+### Verificado el 2026-12-07 (Claude Code)
+
+| Comando | Resultado real |
+|---|---|
+| `ruff check` / `mypy app tests` | sin hallazgos / sin errores (75 archivos) |
+| `ruff format --check` | fallaba en 32 archivos → `ruff format` aplicado (solo formato) |
+| `make backend-test-integration` (PostgreSQL 17 real, 5433) | 43 pasadas, 0 fallidas |
+| `./gradlew :app:assembleDebug` | correcto (Android sin cambios funcionales) |
+
+### Brechas conocidas del backend (pendientes de auditoría de fases 1–4)
+
+1. **No hay pruebas de concurrencia.** Las de integración usan una única
+   conexión con savepoint (`tests/integration/conftest.py`), así que no pueden
+   detectar carreras en control, idempotencia, stock ni cursor. AGENTS.md las
+   exige para esos cambios críticos.
+2. Sin ADR para el esquema de 26 tablas, el diseño de autenticación ni el
+   motor de sincronización.
+3. Matriz AC-01…AC-35 de `docs/10` sin recorrer.
+
+## Fase 6 — Escritorio Flutter (en curso)
+
+- **Estado:** `EN_CURSO` (no lista para auditoría final).
+
+### Cambios de esta sesión
+
+- `desktop/lib/main.dart`: la app arrancaba la pantalla de fase 0; ahora
+  restaura sesión y muestra login o la pantalla principal.
+- `desktop/lib/screens/home_shell.dart`: eliminada llamada a método inexistente;
+  uso de `context` tras `await` protegido.
+- Nuevas pantallas: `inventario_screen.dart` (stock, filtros bajo/agotado,
+  kardex, entrada/salida/ajuste con validación y solo con autoridad),
+  `control_screen.dart` (autoridad, dispositivos, solicitar/activar/transferir,
+  código de vinculación de un solo uso; QR queda para fase 7),
+  `configuracion_screen.dart` (nombre del negocio con versión, cambio de
+  contraseña con las reglas del servidor y cierre de sesión local posterior).
+- **Diario de confirmación de ventas** (`desktop/lib/state/diario_ventas.dart`).
+  Defecto corregido: el POS generaba un ID de venta y una `Idempotency-Key`
+  nuevos en cada intento, de modo que un reintento tras una respuesta perdida
+  podía duplicar la venta. Ahora:
+  - se persiste clave, versión de control y cuerpo (con ID de venta) **antes**
+    de enviar; si no se puede persistir, no se envía;
+  - 4xx definitivo cierra el diario; red, tiempo agotado, 401, 408, 429 o 5xx
+    se tratan como inciertos: se conserva el carrito, se bloquean ventas nuevas
+    y solo se ofrece reenviar la misma operación o descartar explícitamente;
+  - no se puede cerrar sesión con una venta sin verificar.
+- `ApiClient`: versión de control explícita por petición y tiempo máximo de 30 s.
+- `Almacen`: nombre de archivo y directorio configurables; escritura estricta
+  con `flush`.
+- `scripts/e2e_escritorio.sh` y `make desktop-e2e`: E2E del cliente contra la
+  API real sobre la base `_test` (recrea el esquema, crea propietario con
+  contraseña aleatoria no mostrada, levanta uvicorn en 127.0.0.1:8011).
+
+### Pruebas de escritorio
+
+| Suite | Pasadas | Fallidas | Notas |
+|---|---|---|---|
+| `flutter analyze` | — | — | `No issues found!` |
+| `flutter test` (unitarias + widget) | 20 | 0 | diario (7), cliente HTTP (4), validaciones (7), arranque (1), más `test/e2e` omitida sin variables |
+| `make desktop-e2e` (API real, PostgreSQL 17 `_test`) | 1 | 0 | reintento incierto → una sola venta; stock 5→3; entrada 3→7; ajuste 7→6 |
+| `flutter build linux --debug` | build | 0 | `build/linux/x64/debug/bundle/motostock_desktop` |
+
+Prueba de mutación: tratar 5xx/401 como rechazo definitivo hace fallar 2 pruebas
+del diario (las pruebas no son vacuas).
+
+### Pendiente de fase 6
+
+1. Conteo físico (general/parcial) en escritorio; entrada con varios SKU.
+2. Devolución parcial en Historial (hoy solo anulación total).
+3. Atajos de teclado y foco en POS.
+4. Permisos del archivo de sesión (`sesion.json`) en Linux/Windows: hoy usa
+   los permisos por defecto del sistema.
+5. Prueba manual de la interfaz (no se lanzó la app gráfica en esta sesión) y
+   build Windows (requiere runner Windows).

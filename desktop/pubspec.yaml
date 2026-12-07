@@ -1,5 +1,5 @@
 name: motostock_desktop
-description: "MotoStock escritorio (fase 0)"
+description: "MotoStock escritorio (Linux/Windows)"
 publish_to: "none"
 version: 0.1.0+1
 
@@ -9,7 +9,10 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  material_ui: ^1.1.0
+  material_ui: ^1.12.0
+  http: ^1.6.0
+  intl: ^0.20.3
+  path_provider: ^2.1.6
 
 dev_dependencies:
   flutter_test:

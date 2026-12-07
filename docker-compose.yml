@@ -2,35 +2,46 @@ name: motostock
 
 services:
   db:
-    image: postgres:17-alpine
+    image: postgres:17.12-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
     restart: unless-stopped
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-motostock}
-      POSTGRES_USER: ${POSTGRES_USER:-motostock}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-motostock_dev_only}
+      POSTGRES_DB: ${POSTGRES_DB:?define POSTGRES_DB en .env}
+      POSTGRES_USER: ${POSTGRES_USER:?define POSTGRES_USER en .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?define POSTGRES_PASSWORD en .env}
+      APP_DB_USER: ${APP_DB_USER:?define APP_DB_USER en .env}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?define APP_DB_PASSWORD en .env}
+      MIGRACIONES_DB_USER: ${MIGRACIONES_DB_USER:?define MIGRACIONES_DB_USER en .env}
+      MIGRACIONES_DB_PASSWORD: ${MIGRACIONES_DB_PASSWORD:?define MIGRACIONES_DB_PASSWORD en .env}
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
       - motostock_db:/var/lib/postgresql/data
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro,z
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-motostock} -d ${POSTGRES_DB:-motostock}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
       interval: 5s
       timeout: 5s
       retries: 12
 
   db-test:
     profiles: ["test"]
-    image: postgres:17-alpine
+    image: postgres:17.12-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
     environment:
       POSTGRES_DB: motostock_test
-      POSTGRES_USER: ${POSTGRES_USER:-motostock}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-motostock_dev_only}
+      POSTGRES_USER: ${POSTGRES_TEST_USER:?define POSTGRES_TEST_USER en .env}
+      POSTGRES_PASSWORD: ${POSTGRES_TEST_PASSWORD:?define POSTGRES_TEST_PASSWORD en .env}
+      APP_DB_USER: ${APP_DB_USER:?define APP_DB_USER en .env}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?define APP_DB_PASSWORD en .env}
+      MIGRACIONES_DB_USER: ${MIGRACIONES_DB_USER:?define MIGRACIONES_DB_USER en .env}
+      MIGRACIONES_DB_PASSWORD: ${MIGRACIONES_DB_PASSWORD:?define MIGRACIONES_DB_PASSWORD en .env}
     ports:
       - "127.0.0.1:5433:5432"
     tmpfs:
       - /var/lib/postgresql/data
+    volumes:
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro,z
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-motostock} -d motostock_test"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_TEST_USER} -d motostock_test"]
       interval: 3s
       timeout: 5s
       retries: 20
@@ -43,7 +54,11 @@ services:
       APP_ENV: ${APP_ENV:-local}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
       BUSINESS_TZ: ${BUSINESS_TZ:-America/Lima}
-      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-motostock}:${POSTGRES_PASSWORD:-motostock_dev_only}@db:5432/${POSTGRES_DB:-motostock}
+      DATABASE_URL: postgresql+psycopg://${APP_DB_USER}:${APP_DB_PASSWORD}@db:5432/${POSTGRES_DB}
+      MIGRATION_DATABASE_URL: postgresql+psycopg://${MIGRACIONES_DB_USER}:${MIGRACIONES_DB_PASSWORD}@db:5432/${POSTGRES_DB}
+      JWT_SIGNING_KEY: ${JWT_SIGNING_KEY:?define JWT_SIGNING_KEY en .env}
+      JWT_ISSUER: ${JWT_ISSUER:-motostock}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-motostock-clientes}
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:

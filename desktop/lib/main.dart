@@ -1,42 +1,39 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'screens/home_shell.dart';
+import 'screens/login_screen.dart';
+import 'state/app_state.dart';
+import 'theme.dart';
+import 'widgets/comunes.dart';
+
 void main() {
-  runApp(const MotoStockApp());
+  final estado = AppState();
+  runApp(MotoStockApp(state: estado));
+  estado.iniciar();
 }
 
 class MotoStockApp extends StatelessWidget {
-  const MotoStockApp({super.key});
+  const MotoStockApp({super.key, required this.state});
+
+  final AppState state;
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'MotoStock',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF14532D)),
-        useMaterial3: true,
-      ),
-      home: const PantallaFaseCero(),
-    );
-  }
-}
-
-class PantallaFaseCero extends StatelessWidget {
-  const PantallaFaseCero({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    final texto = Theme.of(context).textTheme;
-    return Scaffold(
-      body: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Text('MotoStock', style: texto.headlineMedium),
-            const SizedBox(height: 8),
-            Text('Fase 0 · esqueleto verificable', style: texto.bodyLarge),
-          ],
-        ),
+      theme: temaMotoStock(),
+      home: ListenableBuilder(
+        listenable: state,
+        builder: (context, _) {
+          if (state.iniciando) {
+            return const Scaffold(
+              body: Cargando(mensaje: 'Restaurando la sesión…'),
+            );
+          }
+          if (!state.autenticado) return PantallaLogin(state: state);
+          return PantallaPrincipal(state: state);
+        },
       ),
     );
   }
