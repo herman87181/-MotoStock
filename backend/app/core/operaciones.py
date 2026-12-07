@@ -111,7 +111,10 @@ def hash_operacion(tipo: str, contenido: dict[str, Any], version_control: int) -
 
 def bloquear_control(sesion: Session) -> ControlOperativo:
     control = sesion.execute(
-        select(ControlOperativo).where(ControlOperativo.id == 1).with_for_update()
+        select(ControlOperativo)
+        .where(ControlOperativo.id == 1)
+        .with_for_update()
+        .execution_options(populate_existing=True)
     ).scalar_one_or_none()
     if control is None:
         raise ErrorMotoStock("CONTROL_NO_INICIALIZADO", "Falta control operativo.", status_code=503)

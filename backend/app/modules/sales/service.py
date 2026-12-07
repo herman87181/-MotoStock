@@ -79,7 +79,10 @@ def repartir_descuento(subtotales: list[int], descuento: int) -> list[int]:
 
 def _obtener_venta_bloqueada(sesion: Session, venta_id: uuid.UUID) -> Venta:
     venta = sesion.execute(
-        select(Venta).where(Venta.id == venta_id).with_for_update()
+        select(Venta)
+        .where(Venta.id == venta_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
     ).scalar_one_or_none()
     if venta is None:
         raise ErrorMotoStock("VENTA_NO_EXISTE", "Venta no encontrada.", status_code=404)
@@ -88,7 +91,10 @@ def _obtener_venta_bloqueada(sesion: Session, venta_id: uuid.UUID) -> Venta:
 
 def _pedir_producto(sesion: Session, producto_id: uuid.UUID) -> Producto:
     producto = sesion.execute(
-        select(Producto).where(Producto.id == producto_id).with_for_update()
+        select(Producto)
+        .where(Producto.id == producto_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
     ).scalar_one_or_none()
     if producto is None:
         raise ErrorMotoStock("PRODUCTO_NO_EXISTE", "Producto no encontrado.", status_code=404)
@@ -106,7 +112,10 @@ def _nombre_negocio(sesion: Session) -> str:
 
 def _codigo_venta(sesion: Session, dispositivo: Dispositivo, solicitado: str | None) -> str:
     sesion.execute(
-        select(Dispositivo).where(Dispositivo.id == dispositivo.id).with_for_update()
+        select(Dispositivo)
+        .where(Dispositivo.id == dispositivo.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
     ).scalar_one()
     prefijo = f"V-{dispositivo.prefijo_codigo}-"
     if solicitado is not None:

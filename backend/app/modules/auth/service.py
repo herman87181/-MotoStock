@@ -125,6 +125,12 @@ def login(sesion: Session, datos: LoginEntrada) -> SesionRespuesta:
             "CREDENCIALES_INVALIDAS", "Usuario o contraseña incorrectos.", status_code=401
         )
 
+    # Serializa el registro de dispositivos del usuario (fuera de Argon2): dos
+    # primeros logins simultáneos no deben chocar en el índice único.
+    sesion.execute(
+        select(Usuario.id).where(Usuario.id == usuario.id).with_for_update()
+    ).scalar_one()
+
     dispositivo: Dispositivo | None = None
     if datos.dispositivo.id is not None:
         dispositivo = sesion.get(Dispositivo, datos.dispositivo.id)
@@ -163,7 +169,10 @@ def login(sesion: Session, datos: LoginEntrada) -> SesionRespuesta:
     dispositivo.ultima_conexion = _ahora()
 
     control = sesion.execute(
-        select(ControlOperativo).where(ControlOperativo.id == 1).with_for_update()
+        select(ControlOperativo)
+        .where(ControlOperativo.id == 1)
+        .with_for_update()
+        .execution_options(populate_existing=True)
     ).scalar_one()
     if control.estado == "UNASSIGNED":
         control.dispositivo_autorizado_id = dispositivo.id
@@ -186,7 +195,14 @@ def login(sesion: Session, datos: LoginEntrada) -> SesionRespuesta:
 
 
 def refresh(sesion: Session, token: str) -> SesionRespuesta:
-    entidad = sesion.scalar(select(Sesion).where(Sesion.token_hash == hash_token(token)))
+    # Bloqueo de la fila: dos renovaciones simultáneas del mismo token no pueden
+    # rotar ambas; la segunda ve el token ya rotado y se trata como reutilización.
+    entidad = sesion.scalar(
+        select(Sesion)
+        .where(Sesion.token_hash == hash_token(token))
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
     if entidad is None:
         raise ErrorMotoStock("REFRESH_INVALIDO", "Token de renovación inválido.", status_code=401)
     if entidad.revocado_en is not None and entidad.rotado_en is not None:

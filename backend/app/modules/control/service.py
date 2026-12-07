@@ -318,7 +318,9 @@ def solicitar_transferencia(contexto: Contexto, datos: ControlRequest) -> dict[s
         entidad_id=str(control.transferencia_id),
         valor_nuevo=serializar_control(control),
     )
-    return serializar_control(control)
+    respuesta = serializar_control(control)
+    sesion.commit()
+    return respuesta
 
 
 def liberar_transferencia(contexto: Contexto, datos: ControlRelease) -> dict[str, Any]:
@@ -388,7 +390,9 @@ def liberar_transferencia(contexto: Contexto, datos: ControlRelease) -> dict[str
         entidad_id=str(control.transferencia_id),
         valor_nuevo=serializar_control(control),
     )
-    return serializar_control(control)
+    respuesta = serializar_control(control)
+    sesion.commit()
+    return respuesta
 
 
 def activar_transferencia(contexto: Contexto, datos: ControlActivate) -> dict[str, Any]:
@@ -440,7 +444,9 @@ def activar_transferencia(contexto: Contexto, datos: ControlActivate) -> dict[st
         entidad_id=str(control.transferencia_id),
         valor_nuevo=serializar_control(control),
     )
-    return serializar_control(control)
+    respuesta = serializar_control(control)
+    sesion.commit()
+    return respuesta
 
 
 def estado_control(sesion: Session) -> dict[str, Any]:

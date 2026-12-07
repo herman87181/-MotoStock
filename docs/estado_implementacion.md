@@ -163,10 +163,8 @@ propietario.
 
 ### Brechas conocidas del backend (pendientes de auditoría de fases 1–4)
 
-1. **No hay pruebas de concurrencia.** Las de integración usan una única
-   conexión con savepoint (`tests/integration/conftest.py`), así que no pueden
-   detectar carreras en control, idempotencia, stock ni cursor. AGENTS.md las
-   exige para esos cambios críticos.
+1. ~~No hay pruebas de concurrencia~~ → resuelto, ver «Pruebas de
+   concurrencia» abajo.
 2. Sin ADR para el esquema de 26 tablas, el diseño de autenticación ni el
    motor de sincronización.
 3. Matriz AC-01…AC-35 de `docs/10` sin recorrer.
@@ -225,3 +223,46 @@ del diario (las pruebas no son vacuas).
    los permisos por defecto del sistema.
 5. Prueba manual de la interfaz (no se lanzó la app gráfica en esta sesión) y
    build Windows (requiere runner Windows).
+
+## Pruebas de concurrencia del backend (2026-12-07)
+
+`backend/tests/integration/test_concurrencia.py`: 11 pruebas con conexiones
+reales del pool, `COMMIT` real y barrera de hilos; el esquema se recrea tras
+cada prueba (`recrear_esquema()` en `conftest.py`).
+
+### Defectos reales encontrados y corregidos
+
+| # | Severidad | Defecto | Corrección |
+|---|---|---|---|
+| 1 | CRÍTICO | `solicitar/liberar/activar_transferencia` no hacían `COMMIT`: respondían 200 con el nuevo estado y el cambio se revertía al cerrar la sesión. Las pruebas previas no lo veían por compartir un savepoint. | `sesion.commit()` al final de las tres (`control/service.py`). |
+| 2 | CRÍTICO | Los `SELECT … FOR UPDATE` no refrescaban objetos ya cargados en la sesión (falta `populate_existing`): el bloqueo existía pero se usaban valores obsoletos. Efecto observado: códigos de venta duplicados → 500 con ventas simultáneas; 4 de 4 transferencias simultáneas aceptadas. | `.execution_options(populate_existing=True)` en los 9 bloqueos. |
+| 3 | ALTO | `refresh` sin bloqueo: un mismo refresh token rotaba varias veces en paralelo (6 de 6). | Bloqueo de la fila de sesión; la segunda renovación se trata como reutilización. |
+| 4 | MEDIO | Dos primeros logins de PC simultáneos → 500 por `ux_dispositivos_tipo_activo`. | Bloqueo de la fila del usuario tras verificar la contraseña → 409 `DISPOSITIVO_YA_REGISTRADO`. |
+| 5 | MEDIO (cliente) | Con el arreglo 3, dos 401 simultáneos en escritorio revocarían la sesión. | `ApiClient` comparte una sola renovación en curso. |
+
+### Escenarios cubiertos
+
+Ventas simultáneas sin sobreventa (12 contra stock 5 → 5 aceptadas, stock 0,
+cada venta parte de un stock distinto); misma clave simultánea → un solo efecto;
+misma clave con contenido distinto → `IDEMPOTENCIA_CONFLICTO`; devoluciones
+simultáneas limitadas a lo vendido y pagado; cursor de cambios sin huecos; venta
+y transferencia simultáneas respetan el fencing; transferencias simultáneas →
+una sola; refresh simultáneo → una sola rotación; primer login simultáneo de dos
+PC → 200 + 409; confirmación simultánea del mismo código de vínculo → una sola;
+transferencia completa PC → móvil → PC persiste entre peticiones.
+
+### Verificación
+
+| Comando | Resultado |
+|---|---|
+| `make backend-test-integration` | 54 pasadas, 0 fallidas |
+| `test_concurrencia.py` repetido 3 veces | 10/10 estable en cada repetición (antes de añadir la regresión 11) |
+| Mismas pruebas con `backend/app` original (stash) | 5 fallan; la regresión de transferencia falla sin el commit |
+| `ruff check`, `mypy app tests` | sin hallazgos |
+| `flutter test` (escritorio) | 21 pasadas, incluida la renovación compartida |
+| `make desktop-e2e` | 1 pasada |
+| `contracts/openapi.json` reexportado | sin cambios |
+
+Limitación: con el código original la carrera del refresh no siempre se
+reproduce (depende del orden de llegada); con el bloqueo la prueba es
+determinista.

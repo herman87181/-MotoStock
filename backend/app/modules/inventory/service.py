@@ -82,7 +82,10 @@ def serializar_operacion(sesion: Session, operacion: OperacionInventario) -> dic
 
 def _obtener_producto_bloqueado(sesion: Session, producto_id: uuid.UUID) -> Producto:
     producto = sesion.execute(
-        select(Producto).where(Producto.id == producto_id).with_for_update()
+        select(Producto)
+        .where(Producto.id == producto_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
     ).scalar_one_or_none()
     if producto is None:
         raise ErrorMotoStock("PRODUCTO_NO_EXISTE", "Producto no encontrado.", status_code=404)
@@ -656,7 +659,10 @@ def serializar_conteo(sesion: Session, conteo: ConteoInventario) -> dict[str, An
 
 def _obtener_conteo_bloqueado(sesion: Session, conteo_id: uuid.UUID) -> ConteoInventario:
     conteo = sesion.execute(
-        select(ConteoInventario).where(ConteoInventario.id == conteo_id).with_for_update()
+        select(ConteoInventario)
+        .where(ConteoInventario.id == conteo_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
     ).scalar_one_or_none()
     if conteo is None:
         raise ErrorMotoStock("CONTEO_NO_EXISTE", "Conteo no encontrado.", status_code=404)

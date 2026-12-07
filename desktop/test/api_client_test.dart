@@ -73,6 +73,33 @@ void main() {
     expect(claves[0], claves[1]);
   });
 
+  test('varias peticiones con 401 comparten una sola renovación', () async {
+    var renovaciones = 0;
+    final cliente = ApiClient(
+      baseUrl: 'http://api.prueba/api/v1',
+      cliente: MockClient((peticion) async {
+        if (peticion.url.path.endsWith('/auth/refresh')) {
+          renovaciones++;
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+          return http.Response(jsonEncode(_sesionJson('nuevo')), 200);
+        }
+        final autorizado =
+            peticion.headers['Authorization'] == 'Bearer nuevo';
+        return http.Response(autorizado ? '{"ok":true}' : '', autorizado ? 200 : 401);
+      }),
+    )
+      ..accessToken = 'viejo'
+      ..refreshToken = 'refresh';
+
+    await Future.wait([
+      cliente.get('/productos'),
+      cliente.get('/categorias'),
+      cliente.get('/inventario'),
+    ]);
+
+    expect(renovaciones, 1);
+  });
+
   test('clasifica qué errores son rechazo definitivo', () {
     ApiException con(int status) =>
         ApiException(status: status, codigo: 'X', mensaje: 'x');
@@ -94,3 +121,18 @@ void main() {
     expect(generados.every(patron.hasMatch), isTrue);
   });
 }
+
+Map<String, dynamic> _sesionJson(String access) => {
+  'access_token': access,
+  'refresh_token': '$access-refresh',
+  'expiracion': '2026-12-07T23:00:00Z',
+  'usuario': {'id': 'u', 'nombre_usuario': 'dueno'},
+  'dispositivo': {'id': 'd', 'nombre': 'PC', 'tipo': 'DESKTOP'},
+  'control': {
+    'estado': 'DESKTOP_ACTIVE',
+    'dispositivo_autorizado_id': 'd',
+    'version_control': 3,
+    'generacion_servidor': 'g',
+    'ultimo_cursor': 0,
+  },
+};

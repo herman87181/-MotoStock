@@ -324,7 +324,10 @@ def _siguiente_codigo_interno(
     sesion: Session, dispositivo: Dispositivo, solicitado: str | None
 ) -> str:
     sesion.execute(
-        select(Dispositivo).where(Dispositivo.id == dispositivo.id).with_for_update()
+        select(Dispositivo)
+        .where(Dispositivo.id == dispositivo.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
     ).scalar_one()
     if solicitado:
         prefijo = f"MS-{dispositivo.prefijo_codigo}-"
@@ -852,7 +855,10 @@ def editar_configuracion(
 ) -> dict[str, Any]:
     sesion = contexto.sesion
     configuracion = sesion.execute(
-        select(ConfiguracionNegocio).where(ConfiguracionNegocio.id == 1).with_for_update()
+        select(ConfiguracionNegocio)
+        .where(ConfiguracionNegocio.id == 1)
+        .with_for_update()
+        .execution_options(populate_existing=True)
     ).scalar_one_or_none()
     if configuracion is None:
         raise ErrorMotoStock(

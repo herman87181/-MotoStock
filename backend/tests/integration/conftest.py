@@ -28,25 +28,22 @@ def _admin_url() -> str:
     return url
 
 
-@pytest.fixture(scope="session", autouse=True)
-def esquema_migrado() -> Iterator[None]:
-    """Recrea el esquema desde cero con Alembic, solo en la base *_test."""
+def recrear_esquema(*, probar_downgrade: bool = False) -> None:
+    """Borra y recrea el esquema con Alembic. Solo en la base *_test."""
     admin = create_engine(_admin_url(), isolation_level="AUTOCOMMIT")
     with admin.connect() as conexion:
         conexion.execute(text("DROP SCHEMA IF EXISTS motostock CASCADE"))
     admin.dispose()
-
     entorno = {
         **os.environ,
         "DATABASE_URL": os.environ["TEST_MIGRATION_DATABASE_URL"],
         "MIGRATION_DATABASE_URL": os.environ["TEST_MIGRATION_DATABASE_URL"],
         "APP_ENV": "test",
     }
-    for comando in (
-        ["alembic", "upgrade", "head"],
-        ["alembic", "downgrade", "base"],
-        ["alembic", "upgrade", "head"],
-    ):
+    comandos = [["alembic", "upgrade", "head"]]
+    if probar_downgrade:
+        comandos += [["alembic", "downgrade", "base"], ["alembic", "upgrade", "head"]]
+    for comando in comandos:
         resultado = subprocess.run(
             [sys.executable, "-m", *comando],
             cwd=RAIZ_BACKEND,
@@ -60,6 +57,12 @@ def esquema_migrado() -> Iterator[None]:
             raise RuntimeError(
                 f"Falló {' '.join(comando)}:\n{resultado.stdout}\n{resultado.stderr}"
             )
+
+
+@pytest.fixture(scope="session", autouse=True)
+def esquema_migrado() -> Iterator[None]:
+    """Recrea el esquema desde cero y prueba upgrade/downgrade/re-upgrade."""
+    recrear_esquema(probar_downgrade=True)
     yield
 
 

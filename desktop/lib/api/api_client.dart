@@ -251,7 +251,19 @@ class ApiClient {
     return envio.timeout(tiempoMaximo);
   }
 
-  Future<bool> _refrescar() async {
+  Future<bool>? _refrescoEnCurso;
+
+  /// Una sola renovación a la vez: el servidor trata dos renovaciones
+  /// simultáneas del mismo token como reutilización y revoca la sesión.
+  Future<bool> _refrescar() {
+    final enCurso = _refrescoEnCurso;
+    if (enCurso != null) return enCurso;
+    final nuevo = _renovarToken().whenComplete(() => _refrescoEnCurso = null);
+    _refrescoEnCurso = nuevo;
+    return nuevo;
+  }
+
+  Future<bool> _renovarToken() async {
     final token = refreshToken;
     if (token == null) return false;
     try {
