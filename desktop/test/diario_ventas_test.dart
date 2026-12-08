@@ -93,6 +93,7 @@ void main() {
     final primero = await diario.confirmar(
       cuerpo: cuerpoBase,
       versionControl: 7,
+      generacion: 'gen-1',
     );
     expect(primero, isA<VentaIncierta>());
     expect(await diario.pendiente(), isNotNull);
@@ -105,6 +106,8 @@ void main() {
     expect(enviadas[1].clave, enviadas[0].clave);
     expect(enviadas[1].ventaId, enviadas[0].ventaId);
     expect(enviadas[1].versionControl, 7);
+    // El reintento lleva la generación persistida, no la vigente del cliente.
+    expect(enviadas[1].generacion, 'gen-1');
     expect(enviadas[1].cuerpo, enviadas[0].cuerpo);
     expect(await diario.pendiente(), isNull);
   });

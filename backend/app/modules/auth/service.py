@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import hashlib
+import math
 import secrets
 import string
 import uuid
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import func, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
@@ -20,7 +23,7 @@ from app.core.security import (
     hash_token,
     verificar_password,
 )
-from app.models.auth import Dispositivo, Sesion, Usuario
+from app.models.auth import Dispositivo, IntentoLogin, Sesion, Usuario
 from app.models.control import ControlOperativo
 from app.models.sync import OperacionSincronizacion
 from app.modules.auth.schemas import (
@@ -112,7 +115,72 @@ def _respuesta_sesion(
     )
 
 
-def login(sesion: Session, datos: LoginEntrada) -> SesionRespuesta:
+# H-16: bloqueo progresivo. Por usuario: 5 fallos → 1 min, duplicando hasta 15 min.
+# Por IP el umbral es mayor para no castigar una red compartida del negocio.
+UMBRAL_FALLOS = {"u": 5, "ip": 20}
+BLOQUEO_INICIAL_S = 60
+BLOQUEO_MAXIMO_S = 900
+
+
+def _claves_intento(nombre_usuario: str, ip: str) -> dict[str, str]:
+    # El nombre se guarda con hash: un intento con un usuario inexistente no deja su
+    # texto en la base, y la respuesta es la misma exista o no.
+    usuario = hashlib.sha256(nombre_usuario.strip().lower().encode("utf-8")).hexdigest()
+    return {"u": f"u:{usuario}", "ip": f"ip:{ip[:80]}"}
+
+
+def _bloquear_intentos(sesion: Session, claves: dict[str, str]) -> list[IntentoLogin]:
+    sesion.execute(
+        insert(IntentoLogin)
+        .values([{"clave": c, "fallos": 0} for c in sorted(claves.values())])
+        .on_conflict_do_nothing(index_elements=["clave"])
+    )
+    return list(
+        sesion.scalars(
+            select(IntentoLogin)
+            .where(IntentoLogin.clave.in_(claves.values()))
+            .order_by(IntentoLogin.clave)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        ).all()
+    )
+
+
+def _verificar_no_bloqueado(intentos: list[IntentoLogin]) -> None:
+    ahora = _ahora()
+    restante = max(
+        (
+            (i.bloqueado_hasta - ahora).total_seconds()
+            for i in intentos
+            if i.bloqueado_hasta is not None and i.bloqueado_hasta > ahora
+        ),
+        default=0.0,
+    )
+    if restante > 0:
+        segundos = max(1, math.ceil(restante))
+        raise ErrorMotoStock(
+            "DEMASIADOS_INTENTOS",
+            "Demasiados intentos fallidos. Espera antes de volver a intentar.",
+            status_code=429,
+            detalles={"reintentar_en_segundos": segundos},
+            headers={"Retry-After": str(segundos)},
+        )
+
+
+def _registrar_fallo(intentos: list[IntentoLogin], claves: dict[str, str]) -> None:
+    tipo_por_clave = {v: k for k, v in claves.items()}
+    for intento in intentos:
+        intento.fallos += 1
+        exceso = intento.fallos - UMBRAL_FALLOS[tipo_por_clave[intento.clave]]
+        if exceso >= 0:
+            espera = min(BLOQUEO_INICIAL_S * 2 ** min(exceso, 10), BLOQUEO_MAXIMO_S)
+            intento.bloqueado_hasta = _ahora() + timedelta(seconds=espera)
+
+
+def login(sesion: Session, datos: LoginEntrada, *, ip: str = "desconocida") -> SesionRespuesta:
+    claves = _claves_intento(datos.nombre_usuario, ip)
+    intentos = _bloquear_intentos(sesion, claves)
+    _verificar_no_bloqueado(intentos)
     usuario = sesion.scalar(
         select(Usuario).where(func.lower(Usuario.nombre_usuario) == datos.nombre_usuario.lower())
     )
@@ -121,9 +189,14 @@ def login(sesion: Session, datos: LoginEntrada) -> SesionRespuesta:
         or not usuario.activo
         or not verificar_password(usuario.password_hash, datos.password)
     ):
+        _registrar_fallo(intentos, claves)
+        sesion.commit()
         raise ErrorMotoStock(
             "CREDENCIALES_INVALIDAS", "Usuario o contraseña incorrectos.", status_code=401
         )
+    for intento in intentos:
+        intento.fallos = 0
+        intento.bloqueado_hasta = None
 
     # Serializa el registro de dispositivos del usuario (fuera de Argon2): dos
     # primeros logins simultáneos no deben chocar en el índice único.
@@ -168,16 +241,7 @@ def login(sesion: Session, datos: LoginEntrada) -> SesionRespuesta:
     dispositivo.nombre = datos.dispositivo.nombre
     dispositivo.ultima_conexion = _ahora()
 
-    control = sesion.execute(
-        select(ControlOperativo)
-        .where(ControlOperativo.id == 1)
-        .with_for_update()
-        .execution_options(populate_existing=True)
-    ).scalar_one()
-    if control.estado == "UNASSIGNED":
-        control.dispositivo_autorizado_id = dispositivo.id
-        control.estado = "MOBILE_ACTIVE" if dispositivo.tipo == "MOBILE" else "DESKTOP_ACTIVE"
-        control.version_control += 1
+    # ADR-0006: el login no asigna autoridad; se activa con /control/activate-inicial.
 
     entidad, refresh = _crear_sesion(sesion, usuario, dispositivo)
     sesion.flush()
@@ -256,11 +320,18 @@ def logout(sesion: Session, contexto: Contexto) -> None:
             status_code=409,
             detalles={"conflictos": pendientes},
         )
+    # La PC no opera offline: puede cerrar sesión conservando el control (lo
+    # recupera al volver a entrar). El móvil con permiso offline debe transferirlo
+    # antes, para no dejar un permiso persistido sin sesión (RN-75, H-20).
     control = sesion.get(ControlOperativo, 1)
     if (
         control is not None
+        and contexto.dispositivo.tipo == "MOBILE"
         and control.dispositivo_autorizado_id == contexto.dispositivo.id
-        and control.estado in {"MOBILE_ACTIVE", "DESKTOP_ACTIVE"}
+        and (
+            control.estado == "MOBILE_ACTIVE"
+            or (control.estado == "TRANSFERRING" and control.etapa == "DRENANDO_MOVIL")
+        )
     ):
         raise ErrorMotoStock(
             "CONTROL_ACTIVO",

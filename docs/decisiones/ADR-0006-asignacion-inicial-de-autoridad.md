@@ -1,6 +1,6 @@
 # ADR-0006 — Asignación inicial de autoridad
 
-- **Estado:** Propuesta (pendiente de aprobación del propietario).
+- **Estado:** Aceptada el 2026-12-08. El propietario pidió terminar todo sin nuevas consultas; se adoptaron las opciones recomendadas en esta ADR. Implementada con un ajuste (ver Resolución).
 - **Fecha:** 2026-12-07
 - **Origen:** auditoría de fases 1–4, hallazgo H-07; decisión aprobada D05 e invariante I3.
 - **Ámbito:** `auth.login`, `validar_autoridad`, `/control/*`, bootstrap.
@@ -58,3 +58,22 @@ móvil recién instalado recibe `MOBILE_ACTIVE` sin haber hecho bootstrap (sonde
   - Mutación del móvil sin activar → 409.
   - Activación con cursor viejo → 409.
   - Activación repetida tras perder la respuesta → idempotente.
+
+## Resolución (2026-12-08)
+
+**Ajuste respecto a la propuesta:** la PC tampoco recibe la autoridad de forma
+implícita en su primera mutación. Las dos plataformas usan
+`POST /control/activate-inicial` (`version_control`, `generacion_servidor`,
+`cursor_aplicado`):
+
+- Asignar la época en la primera mutación dejaba al cliente con una versión obsoleta
+  para la siguiente operación (la respuesta comercial no informa la época nueva), y
+  hacía que una venta cambiara el estado de control como efecto lateral.
+- El escritorio llama al endpoint automáticamente tras el login si el control está
+  `UNASSIGNED` (D05 lo permite para la PC). El móvil lo llama tras aplicar el
+  bootstrap; si `cursor_aplicado` es menor que el cursor central, 409
+  `CURSOR_INSUFICIENTE`.
+- Con el control `UNASSIGNED`, toda mutación responde 409 `SIN_AUTORIDAD`.
+- Repetir la llamada tras perder la respuesta devuelve el mismo estado.
+
+Pruebas: `backend/tests/integration/test_adr_autoridad.py` (sección ADR-0006).

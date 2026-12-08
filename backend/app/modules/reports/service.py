@@ -65,6 +65,7 @@ def ventas_diarias(sesion: Session, fecha: date) -> dict[str, Any]:
     return ReporteVentasDiarias(
         fecha=fecha,
         ventas_confirmadas=ventas_confirmadas,
+        ventas_anuladas=sum(1 for v in ventas if v.estado == "ANULADA"),
         unidades_vendidas=unidades,
         importe_bruto_centimos=bruto,
         descuentos_centimos=descuentos,

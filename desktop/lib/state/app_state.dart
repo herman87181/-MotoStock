@@ -147,6 +147,7 @@ class AppState extends ChangeNotifier {
       _sesion = sesion;
       _dispositivoId = sesion.dispositivo.id;
       await _guardarSesion(sesion);
+      await _tomarControlInicialSiLibre();
       await _cargarConfiguracionSilenciosa();
     } on ApiException catch (error) {
       _error = error.mensaje;
@@ -157,6 +158,29 @@ class AppState extends ChangeNotifier {
       notifyListeners();
     }
   }
+
+  /// ADR-0006: el login no asigna autoridad. Si nadie la tiene, la PC la
+  /// toma de forma explícita (D05). Con contraseña temporal no se intenta:
+  /// el servidor solo permite cambiarla.
+  Future<void> _tomarControlInicialSiLibre() async {
+    final actual = _sesion;
+    if (actual == null || actual.usuario.debeCambiarPassword) return;
+    if (actual.control.estado != 'UNASSIGNED') return;
+    try {
+      _aplicarControl(
+        await servicio.activarControlInicial(
+          versionControl: actual.control.versionControl,
+          cursorAplicado: actual.control.ultimoCursor,
+        ),
+      );
+    } on ApiException catch (error) {
+      // Otro dispositivo pudo tomarla a la vez: se muestra el estado real.
+      if (error.codigo != 'CONTROL_YA_ASIGNADO') _aviso = error.mensaje;
+      await refrescarControl();
+    }
+  }
+
+  bool get debeCambiarPassword => _sesion?.usuario.debeCambiarPassword ?? false;
 
   Future<void> refrescarControl() async {
     if (_sesion == null) return;
@@ -212,8 +236,7 @@ class AppState extends ChangeNotifier {
       try {
         await servicio.cerrarSesion();
       } on ApiException catch (error) {
-        if (error.codigo == 'CONTROL_ACTIVO' ||
-            error.codigo == 'PENDIENTES_SINCRONIZACION') {
+        if (error.codigo == 'PENDIENTES_SINCRONIZACION') {
           mostrarError(error.mensaje);
           return;
         }

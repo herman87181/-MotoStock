@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, Query, status
 from pydantic import BaseModel
 
 from app.core.operaciones import (
+    CabecerasComerciales,
     Contexto,
     OperacionComercial,
     exigir_headers_comerciales,
@@ -27,7 +28,7 @@ from app.modules.sales.schemas import (
 )
 
 router = APIRouter(tags=["ventas"])
-Headers = Annotated[tuple[uuid.UUID, int], Depends(exigir_headers_comerciales)]
+Headers = Annotated[CabecerasComerciales, Depends(exigir_headers_comerciales)]
 Ctx = Annotated[Contexto, Depends(obtener_contexto)]
 
 
@@ -36,10 +37,17 @@ def _m[Modelo: BaseModel](clase: type[Modelo], datos: dict[str, Any]) -> Modelo:
 
 
 def _op(
-    contexto: Contexto, headers: tuple[uuid.UUID, int], tipo: str, contenido: dict[str, Any]
+    contexto: Contexto, headers: CabecerasComerciales, tipo: str, contenido: dict[str, Any]
 ) -> OperacionComercial:
-    clave, version = headers
-    return OperacionComercial(contexto, clave, version, tipo, contenido)
+    return OperacionComercial(
+        contexto,
+        headers.clave,
+        headers.version,
+        tipo,
+        contenido,
+        generacion=headers.generacion,
+        validar_fecha=True,
+    )
 
 
 @router.post(

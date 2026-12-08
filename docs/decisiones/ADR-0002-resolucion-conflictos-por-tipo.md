@@ -1,6 +1,6 @@
 # ADR-0002 — Resolución de conflictos de sincronización por tipo
 
-- **Estado:** Propuesta (pendiente de aprobación del propietario).
+- **Estado:** Aceptada el 2026-12-08. El propietario pidió terminar todo sin nuevas consultas; se adoptaron las opciones recomendadas en esta ADR. Implementada.
 - **Fecha:** 2026-12-07
 - **Origen:** auditoría de fases 1–4, hallazgos H-03 y H-13 (`docs/auditorias/FASE_01_04_AUDITORIA.md`).
 - **Ámbito:** `POST /sync/conflicts/{id}/resolve`, `ResolucionEntrada`, servicio `sync`.
@@ -77,3 +77,17 @@ Reglas comunes:
 2. ¿`DECLARAR_NO_OCURRIDA` para ventas se acepta, o se prefiere exigir siempre
    registrar la venta y anularla después? La segunda opción deja más rastro, pero
    mueve stock dos veces.
+
+## Resolución (2026-12-08)
+
+1. **PC y conflictos del móvil:** no. Solo resuelve la autoridad vigente y en el
+   mismo dispositivo que generó el conflicto; para otro dispositivo el conflicto no
+   existe (404).
+2. **`DECLARAR_NO_OCURRIDA` para ventas:** se acepta con
+   `confirmar_sin_efecto_fisico: true`; queda en auditoría con el contenido original
+   completo en `valor_anterior`.
+
+Implementación: `backend/app/modules/sync/service.py` (`resolver_conflicto`).
+`REGISTRAR_RECONCILIADA` crea un recibo propio con `id_resolucion` bajo la época
+vigente; reenviar la misma resolución devuelve el mismo resultado sin doble efecto.
+Pruebas: `backend/tests/integration/test_adr_autoridad.py` (sección ADR-0002).

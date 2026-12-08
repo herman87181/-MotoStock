@@ -7,11 +7,17 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request, Response
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from app.core.config import get_settings
 from app.core.db import dispose_engine
-from app.core.errors import ErrorMotoStock, manejador_error
+from app.core.errors import (
+    RESPUESTAS_ERROR,
+    ErrorMotoStock,
+    manejador_error,
+    manejador_validacion,
+)
 from app.core.health import router as health_router
 from app.core.logging import configurar_logging
 from app.modules.audit.router import router as audit_router
@@ -46,6 +52,7 @@ app = FastAPI(
 )
 
 app.add_exception_handler(ErrorMotoStock, manejador_error)  # type: ignore[arg-type]
+app.add_exception_handler(RequestValidationError, manejador_validacion)  # type: ignore[arg-type]
 
 
 @app.middleware("http")
@@ -77,13 +84,13 @@ async def error_no_controlado(request: Request, exc: Exception) -> JSONResponse:
 
 
 app.include_router(health_router, prefix=settings.api_prefix)
-app.include_router(auth_router, prefix=settings.api_prefix)
-app.include_router(products_router, prefix=settings.api_prefix)
-app.include_router(sales_router, prefix=settings.api_prefix)
-app.include_router(inventory_router, prefix=settings.api_prefix)
-app.include_router(control_router, prefix=settings.api_prefix)
-app.include_router(audit_router, prefix=settings.api_prefix)
-app.include_router(sync_router, prefix=settings.api_prefix)
-app.include_router(documents_router, prefix=settings.api_prefix)
-app.include_router(comprobantes_router, prefix=settings.api_prefix)
-app.include_router(reports_router, prefix=settings.api_prefix)
+app.include_router(auth_router, prefix=settings.api_prefix, responses=RESPUESTAS_ERROR)
+app.include_router(products_router, prefix=settings.api_prefix, responses=RESPUESTAS_ERROR)
+app.include_router(sales_router, prefix=settings.api_prefix, responses=RESPUESTAS_ERROR)
+app.include_router(inventory_router, prefix=settings.api_prefix, responses=RESPUESTAS_ERROR)
+app.include_router(control_router, prefix=settings.api_prefix, responses=RESPUESTAS_ERROR)
+app.include_router(audit_router, prefix=settings.api_prefix, responses=RESPUESTAS_ERROR)
+app.include_router(sync_router, prefix=settings.api_prefix, responses=RESPUESTAS_ERROR)
+app.include_router(documents_router, prefix=settings.api_prefix, responses=RESPUESTAS_ERROR)
+app.include_router(comprobantes_router, prefix=settings.api_prefix, responses=RESPUESTAS_ERROR)
+app.include_router(reports_router, prefix=settings.api_prefix, responses=RESPUESTAS_ERROR)

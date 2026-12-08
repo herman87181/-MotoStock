@@ -65,6 +65,7 @@ def _push(
                     "tipo": tipo,
                     "secuencia_local": secuencia,
                     "version_control": sesion["control_version"],
+                    "generacion_servidor": sesion["generacion"],
                     "fecha_dispositivo": _ahora(),
                     "contenido": contenido,
                 }

@@ -1,6 +1,6 @@
 # ADR-0005 — Retención de recibos, resultados y cambios de sincronización
 
-- **Estado:** Propuesta (pendiente de aprobación del propietario).
+- **Estado:** Aceptada el 2026-12-08. El propietario pidió terminar todo sin nuevas consultas; se adoptaron las opciones recomendadas en esta ADR. Sin código nuevo; `BOOTSTRAP_REQUERIDO` documentado como reservado en `contracts/CHANGELOG.md`.
 - **Fecha:** 2026-12-07
 - **Origen:** auditoría de fases 1–4, hallazgo H-15. `docs/10` exige definir la retención de resultados antes de la fase 4.
 - **Ámbito:** `operaciones_sincronizacion`, `cambios_sincronizacion`, pull.
@@ -47,3 +47,8 @@ operaciones al día.
 - La restricción única `ux_operaciones_sync_secuencia` (dispositivo, época, secuencia) ya existe y sostiene la
   verificación de `release` (ADR-0003).
 - El backup semanal incluye estas tablas, por lo que la RPO no cambia.
+
+## Resolución (2026-12-08)
+
+Se conserva todo indefinidamente en el MVP. La revisión se dispara con las métricas
+del punto 4.

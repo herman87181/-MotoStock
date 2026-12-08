@@ -68,12 +68,14 @@ class ControlRequest(BaseModel):
     transferencia_id: uuid.UUID
     destino_id: uuid.UUID
     version_esperada: int = Field(ge=0, strict=True)
+    generacion_servidor: uuid.UUID
 
 
 class ControlRelease(BaseModel):
     model_config = ConfigDict(extra="forbid")
     transferencia_id: uuid.UUID
     version_control: int = Field(ge=0, strict=True)
+    generacion_servidor: uuid.UUID
     secuencia_final: int | None = Field(default=None, ge=0, strict=True)
     cursor_aplicado: int | None = Field(default=None, ge=0, strict=True)
     sin_pendientes: bool
@@ -83,4 +85,24 @@ class ControlActivate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     transferencia_id: uuid.UUID
     version_control: int = Field(ge=0, strict=True)
+    generacion_servidor: uuid.UUID
     cursor_aplicado: int = Field(ge=0, strict=True)
+
+
+class ControlActivateInicial(BaseModel):
+    """ADR-0006: asignación explícita de la primera autoridad."""
+
+    model_config = ConfigDict(extra="forbid")
+    version_control: int = Field(ge=0, strict=True)
+    generacion_servidor: uuid.UUID
+    cursor_aplicado: int = Field(ge=0, strict=True)
+
+
+class ControlCancel(BaseModel):
+    """ADR-0003 B: cancelación de una transferencia en etapa segura."""
+
+    model_config = ConfigDict(extra="forbid")
+    transferencia_id: uuid.UUID
+    version_control: int = Field(ge=0, strict=True)
+    generacion_servidor: uuid.UUID
+    motivo: str = Field(min_length=1, max_length=500)

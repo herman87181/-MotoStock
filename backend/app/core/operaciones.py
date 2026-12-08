@@ -7,7 +7,7 @@ import json
 import uuid
 from collections.abc import Iterator
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Annotated, Any
 
 from fastapi import Depends, Header
@@ -49,7 +49,7 @@ def _ahora() -> datetime:
     return datetime.now(UTC)
 
 
-def obtener_contexto(
+def obtener_contexto_password_temporal(
     credenciales: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
     sesion: Annotated[Session, Depends(get_db)],
 ) -> Contexto:
@@ -79,10 +79,34 @@ def obtener_contexto(
     )
 
 
+def obtener_contexto(
+    contexto: Annotated[Contexto, Depends(obtener_contexto_password_temporal)],
+) -> Contexto:
+    """Contexto normal: con contraseña temporal (reset administrativo) solo se
+    permite consultar la sesión, cerrarla o cambiar la contraseña (docs/08, H-23)."""
+    if contexto.usuario.debe_cambiar_password:
+        raise ErrorMotoStock(
+            "CAMBIO_PASSWORD_REQUERIDO",
+            "Cambia la contraseña temporal antes de continuar.",
+            status_code=403,
+        )
+    return contexto
+
+
+@dataclass(frozen=True)
+class CabecerasComerciales:
+    """Sobre de una mutación comercial REST (D11 y ADR-0004)."""
+
+    clave: uuid.UUID
+    version: int
+    generacion: uuid.UUID
+
+
 def exigir_headers_comerciales(
     idempotency_key: str | None = Header(default=None, alias="Idempotency-Key"),
     control_version: str | None = Header(default=None, alias="X-Control-Version"),
-) -> tuple[uuid.UUID, int]:
+    generacion_servidor: str | None = Header(default=None, alias="X-Generacion-Servidor"),
+) -> CabecerasComerciales:
     if not idempotency_key:
         raise ErrorMotoStock(
             "FALTA_IDEMPOTENCY_KEY", "Falta la cabecera Idempotency-Key.", status_code=422
@@ -107,7 +131,61 @@ def exigir_headers_comerciales(
         raise ErrorMotoStock(
             "CONTROL_VERSION_INVALIDA", "Versión de control negativa.", status_code=422
         )
-    return clave, version
+    if not generacion_servidor:
+        raise ErrorMotoStock(
+            "FALTA_GENERACION_SERVIDOR",
+            "Falta la cabecera X-Generacion-Servidor.",
+            status_code=422,
+        )
+    try:
+        generacion = uuid.UUID(generacion_servidor)
+    except ValueError as exc:
+        raise ErrorMotoStock(
+            "GENERACION_SERVIDOR_INVALIDA",
+            "X-Generacion-Servidor debe ser un UUID.",
+            status_code=422,
+        ) from exc
+    return CabecerasComerciales(clave=clave, version=version, generacion=generacion)
+
+
+def validar_generacion(control: ControlOperativo, generacion: uuid.UUID) -> None:
+    """ADR-0004: tras restaurar un backup, una época numérica recuperada no vale."""
+    if control.generacion_servidor != generacion:
+        raise ErrorAutoridad(
+            "GENERACION_OBSOLETA",
+            "El servidor fue restaurado; vuelve a iniciar sesión y sincronizar.",
+            detalles={"generacion_servidor": str(control.generacion_servidor)},
+        )
+
+
+TOLERANCIA_FECHA_ONLINE = timedelta(minutes=10)
+
+
+def validar_fecha_online(contenido: dict[str, Any]) -> None:
+    """H-19: en una mutación REST (online) la fecha de negocio es la del servidor.
+
+    El cliente puede enviarla, pero no puede desviarse más de la tolerancia: no se
+    corrige en silencio (docs/04). La fecha del dispositivo solo vale en push offline.
+    """
+    valor = contenido.get("fecha")
+    if valor is None:
+        return
+    fecha = valor if isinstance(valor, datetime) else datetime.fromisoformat(str(valor))
+    if fecha.tzinfo is None:
+        raise ErrorMotoStock(
+            "FECHA_SIN_ZONA", "La fecha debe incluir zona horaria.", status_code=422
+        )
+    desvio = abs(fecha - _ahora())
+    if desvio > TOLERANCIA_FECHA_ONLINE:
+        raise ErrorMotoStock(
+            "FECHA_FUERA_DE_TOLERANCIA",
+            "La fecha del equipo difiere de la del servidor; revisa el reloj.",
+            status_code=422,
+            detalles={
+                "fecha_servidor": _ahora().isoformat(),
+                "tolerancia_segundos": int(TOLERANCIA_FECHA_ONLINE.total_seconds()),
+            },
+        )
 
 
 def hash_operacion(tipo: str, contenido: dict[str, Any], version_control: int) -> str:
@@ -143,14 +221,22 @@ def epoca_origen_drenaje(control: ControlOperativo) -> int:
 
 
 def validar_autoridad(
-    control: ControlOperativo, contexto: Contexto, version: int, *, es_push: bool = False
+    control: ControlOperativo,
+    contexto: Contexto,
+    version: int,
+    generacion: uuid.UUID,
+    *,
+    es_push: bool = False,
 ) -> None:
     dispositivo = contexto.dispositivo
+    validar_generacion(control, generacion)
     if control.estado == "UNASSIGNED":
-        control.dispositivo_autorizado_id = dispositivo.id
-        control.estado = "MOBILE_ACTIVE" if dispositivo.tipo == "MOBILE" else "DESKTOP_ACTIVE"
-        control.version_control += 1
-        return
+        # ADR-0006: la autoridad inicial solo se obtiene con /control/activate-inicial.
+        raise ErrorAutoridad(
+            "SIN_AUTORIDAD",
+            "Ningún dispositivo tiene autoridad; activa el control inicial.",
+            detalles={"version_control": control.version_control},
+        )
     if control.estado == "TRANSFERRING":
         # Durante el drenaje solo se acepta el replay ordenado (push) del móvil origen
         # con la época en que registró sus operaciones; nunca escrituras REST nuevas.
@@ -254,9 +340,13 @@ class OperacionComercial:
         tipo: str,
         contenido: dict[str, Any],
         *,
+        generacion: uuid.UUID,
         secuencia_local: int | None = None,
+        validar_fecha: bool = False,
     ) -> None:
         self.contexto = contexto
+        self.generacion = generacion
+        self.validar_fecha = validar_fecha
         self.sesion = contexto.sesion
         self.clave = clave
         self.version_control = version_control
@@ -285,10 +375,15 @@ class OperacionComercial:
                 )
             self.repetida = recibo.resultado
             return self
+        if self.validar_fecha:
+            # Después del recibo: un reintento tardío de la misma operación devuelve su
+            # resultado aunque su fecha ya quede fuera de tolerancia.
+            validar_fecha_online(self.contenido)
         validar_autoridad(
             self.control,
             self.contexto,
             self.version_control,
+            self.generacion,
             es_push=self.secuencia_local is not None,
         )
         return self

@@ -93,6 +93,17 @@ def _obtener_producto_bloqueado(sesion: Session, producto_id: uuid.UUID) -> Prod
     return producto
 
 
+def _bloquear_en_orden(sesion: Session, producto_ids: list[uuid.UUID]) -> None:
+    """docs/07 paso 3: bloquear productos en orden de UUID antes de modificarlos, para
+    que dos transacciones con los mismos productos no se interbloqueen (H-31)."""
+    for producto_id in sorted(set(producto_ids), key=str):
+        _obtener_producto_bloqueado(sesion, producto_id)
+
+
+# Espacio de nombres para derivar el ID del ajuste de un conteo (H-25).
+NAMESPACE_AJUSTE_CONTEO = uuid.UUID("5d0c3a5e-6f61-4c3c-9a9b-6d6f746f7374")
+
+
 def _validar_sin_duplicados(productos: list[ProductoCantidad]) -> None:
     vistos: set[uuid.UUID] = set()
     for item in productos:
@@ -173,6 +184,7 @@ def registrar_entrada(
 ) -> dict[str, Any]:
     sesion = contexto.sesion
     _validar_sin_duplicados(datos.productos)
+    _bloquear_en_orden(sesion, [item.producto_id for item in datos.productos])
     movimientos: list[tuple[uuid.UUID, int, int, int]] = []
     for item in datos.productos:
         producto = _obtener_producto_bloqueado(sesion, item.producto_id)
@@ -202,6 +214,7 @@ def registrar_salida(
 ) -> dict[str, Any]:
     sesion = contexto.sesion
     _validar_sin_duplicados(datos.productos)
+    _bloquear_en_orden(sesion, [item.producto_id for item in datos.productos])
     movimientos: list[tuple[uuid.UUID, int, int, int]] = []
     for item in datos.productos:
         producto = _obtener_producto_bloqueado(sesion, item.producto_id)
@@ -239,6 +252,7 @@ def registrar_ajuste(
     sesion = contexto.sesion
     vistos: set[uuid.UUID] = set()
     movimientos: list[tuple[uuid.UUID, int, int, int]] = []
+    _bloquear_en_orden(sesion, [item.producto_id for item in datos.productos])
     for item in datos.productos:
         if item.producto_id in vistos:
             raise ErrorMotoStock(
@@ -308,6 +322,7 @@ def revertir_operacion(
         .order_by(MovimientoInventario.creado_en, MovimientoInventario.id)
     ).all()
     movimientos: list[tuple[uuid.UUID, int, int, int]] = []
+    _bloquear_en_orden(sesion, [m.producto_id for m in movimientos_originales])
     for movimiento in movimientos_originales:
         producto = _obtener_producto_bloqueado(sesion, movimiento.producto_id)
         antes = producto.stock_actual
@@ -694,6 +709,10 @@ def editar_detalles(
             select(DetalleConteo).where(DetalleConteo.conteo_id == conteo.id)
         ).all()
     }
+    _bloquear_en_orden(
+        sesion,
+        [e.producto_id for e in datos.detalles if e.cantidad_contada is not None],
+    )
     for entrada in datos.detalles:
         detalle = detalles.get(entrada.producto_id)
         if detalle is None:
@@ -705,6 +724,13 @@ def editar_detalles(
             )
         detalle.cantidad_contada = entrada.cantidad_contada
         detalle.observacion = entrada.observacion
+        if entrada.cantidad_contada is not None:
+            # Registrar la cuenta fija la base vigente (H-22): si hubo ventas desde que
+            # empezó el conteo, el delta se calcula contra el stock del momento de contar.
+            # Una venta posterior a esta cuenta vuelve a invalidarla al confirmar.
+            producto = _obtener_producto_bloqueado(sesion, detalle.producto_id)
+            detalle.stock_esperado = producto.stock_actual
+            detalle.version_stock = producto.version_stock
     conteo.version += 1
     sesion.flush()
     resultado = serializar_conteo(sesion, conteo)
@@ -762,6 +788,7 @@ def confirmar_conteo(
                 status_code=409,
                 detalles={"producto_id": str(detalle.producto_id)},
             )
+    _bloquear_en_orden(sesion, [d.producto_id for d in detalles if d.cantidad_contada is not None])
     for detalle in detalles:
         if detalle.cantidad_contada is None:
             continue
@@ -769,7 +796,7 @@ def confirmar_conteo(
         if producto.version_stock != detalle.version_stock:
             raise ErrorMotoStock(
                 "VERSION_STOCK_OBSOLETA",
-                "El stock cambió durante el conteo; revisa el producto.",
+                "El stock cambió después de contar este producto; vuelve a contarlo.",
                 status_code=409,
                 detalles={
                     "producto_id": str(producto.id),
@@ -796,7 +823,9 @@ def confirmar_conteo(
         resultado_operacion = _crear_operacion(
             contexto,
             op,
-            operacion_id=uuid.uuid4(),
+            # Determinista: un reintento o una reconciliación del mismo conteo produce
+            # el mismo ID de ajuste (RN-66/67, H-25).
+            operacion_id=uuid.uuid5(NAMESPACE_AJUSTE_CONTEO, str(conteo.id)),
             tipo="AJUSTE",
             proveedor=None,
             motivo=datos.motivo,

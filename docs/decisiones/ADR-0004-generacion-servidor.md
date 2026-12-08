@@ -1,6 +1,6 @@
 # ADR-0004 — Contrato de `generacion_servidor`
 
-- **Estado:** Propuesta (pendiente de aprobación del propietario).
+- **Estado:** Aceptada el 2026-12-08. El propietario pidió terminar todo sin nuevas consultas; se adoptaron las opciones recomendadas en esta ADR. Implementada.
 - **Fecha:** 2026-12-07
 - **Origen:** auditoría de fases 1–4, hallazgo H-12; decisión aprobada D13.
 - **Ámbito:** cabeceras REST comerciales, sobre de push, `/control/*`, procedimiento de restauración.
@@ -56,3 +56,11 @@ persistirla y enviarla.
   - Reenvío de una operación con recibo tras cambiar la generación → devuelve el
     recibo.
   - El comando de restauración invalida las sesiones.
+
+## Resolución (2026-12-08)
+
+Implementado tal como se propuso: cabecera `X-Generacion-Servidor`, campo
+`generacion_servidor` en push y en los cuerpos de control, `GENERACION_OBSOLETA`
+como rechazo de fencing (sin recibo en push), hash sin la generación, y el CLI
+`python -m app.cli restauracion-nueva-generacion --motivo … --confirmar`.
+Pruebas: `backend/tests/integration/test_adr_autoridad.py` (sección ADR-0004).

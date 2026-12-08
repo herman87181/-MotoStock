@@ -1,7 +1,7 @@
-"""Modelos de las 25 tablas de dominio/técnicas."""
+"""Modelos de las tablas de dominio y técnicas."""
 
 from app.models.audit import Auditoria, ConfiguracionNegocio
-from app.models.auth import Dispositivo, Sesion, Usuario
+from app.models.auth import Dispositivo, IntentoLogin, Sesion, Usuario
 from app.models.catalog import Categoria, CodigoBarras, Producto
 from app.models.control import (
     ControlOperativo,
@@ -40,6 +40,7 @@ __all__ = [
     "Devolucion",
     "Dispositivo",
     "EventoEscaner",
+    "IntentoLogin",
     "MovimientoInventario",
     "OperacionInventario",
     "OperacionSincronizacion",

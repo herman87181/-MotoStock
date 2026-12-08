@@ -314,6 +314,7 @@ class Servicio {
     comercial: true,
     idempotencyKey: pendiente.clave,
     controlVersion: pendiente.versionControl,
+    generacion: pendiente.generacion,
     body: pendiente.cuerpo,
   );
 
@@ -401,6 +402,7 @@ class Servicio {
         'transferencia_id': transferenciaId,
         'destino_id': destinoId,
         'version_esperada': versionEsperada,
+        'generacion_servidor': api.generacionServidor,
       },
     ),
   );
@@ -415,6 +417,7 @@ class Servicio {
       body: {
         'transferencia_id': transferenciaId,
         'version_control': versionControl,
+        'generacion_servidor': api.generacionServidor,
         'sin_pendientes': sinPendientes,
       },
     ),
@@ -430,7 +433,41 @@ class Servicio {
       body: {
         'transferencia_id': transferenciaId,
         'version_control': versionControl,
+        'generacion_servidor': api.generacionServidor,
         'cursor_aplicado': cursorAplicado,
+      },
+    ),
+  );
+
+  /// ADR-0006: la PC toma la autoridad inicial de forma explícita cuando
+  /// ningún dispositivo la tiene (D05). Repetirla devuelve el mismo estado.
+  Future<ControlInfo> activarControlInicial({
+    required int versionControl,
+    required int cursorAplicado,
+  }) async => ControlInfo.desde(
+    await api.post(
+      '/control/activate-inicial',
+      body: {
+        'version_control': versionControl,
+        'generacion_servidor': api.generacionServidor,
+        'cursor_aplicado': cursorAplicado,
+      },
+    ),
+  );
+
+  /// ADR-0003 B: el origen cancela una transferencia que el destino no activó.
+  Future<ControlInfo> cancelarControl({
+    required String transferenciaId,
+    required int versionControl,
+    required String motivo,
+  }) async => ControlInfo.desde(
+    await api.post(
+      '/control/cancel',
+      body: {
+        'transferencia_id': transferenciaId,
+        'version_control': versionControl,
+        'generacion_servidor': api.generacionServidor,
+        'motivo': motivo,
       },
     ),
   );

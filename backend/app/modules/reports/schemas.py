@@ -16,7 +16,10 @@ class MetodoReporte(BaseModel):
 
 class ReporteVentasDiarias(BaseModel):
     fecha: date
+    # Ventas confirmadas en el día, incluidas las anuladas después: su importe entra en
+    # el bruto y su reembolso resta en el día en que ocurre (sin doble resta, AC-17).
     ventas_confirmadas: int
+    ventas_anuladas: int = 0
     unidades_vendidas: int
     importe_bruto_centimos: int
     descuentos_centimos: int

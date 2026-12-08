@@ -17,6 +17,7 @@ void main() {
       }),
     )..accessToken = 'token-de-prueba';
     cliente.controlVersion = 9;
+    cliente.generacionServidor = 'generacion-vigente';
 
     await cliente.post(
       '/ventas',
@@ -25,10 +26,20 @@ void main() {
       controlVersion: 5,
       body: {'id': 'x'},
     );
+    await cliente.post(
+      '/ventas',
+      comercial: true,
+      controlVersion: 5,
+      generacion: 'generacion-del-diario',
+      body: {'id': 'y'},
+    );
 
-    final cabeceras = recibidas.single.headers;
+    final cabeceras = recibidas.first.headers;
     expect(cabeceras['Idempotency-Key'], '3f1c4e2a-0000-4000-8000-000000000001');
     expect(cabeceras['X-Control-Version'], '5');
+    // ADR-0004: toda mutación comercial lleva la generación del servidor.
+    expect(cabeceras['X-Generacion-Servidor'], 'generacion-vigente');
+    expect(recibidas.last.headers['X-Generacion-Servidor'], 'generacion-del-diario');
   });
 
   test('tras renovar la sesión reintenta con la misma clave', () async {

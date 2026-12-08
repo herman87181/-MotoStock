@@ -4,11 +4,11 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Response, status
+from fastapi import APIRouter, Depends, Request, Response, status
 from sqlalchemy.orm import Session
 
 from app.core.db import get_db
-from app.core.operaciones import Contexto, obtener_contexto
+from app.core.operaciones import Contexto, obtener_contexto_password_temporal
 from app.models.control import ControlOperativo
 from app.modules.auth import service
 from app.modules.auth.schemas import (
@@ -24,12 +24,14 @@ from app.modules.auth.service import control_respuesta, dispositivo_respuesta
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 Bd = Annotated[Session, Depends(get_db)]
-Ctx = Annotated[Contexto, Depends(obtener_contexto)]
+# Estas rutas siguen disponibles con contraseña temporal (H-23).
+Ctx = Annotated[Contexto, Depends(obtener_contexto_password_temporal)]
 
 
 @router.post("/login", response_model=SesionRespuesta, summary="Iniciar sesión")
-def login(datos: LoginEntrada, sesion: Bd) -> SesionRespuesta:
-    return service.login(sesion, datos)
+def login(datos: LoginEntrada, sesion: Bd, request: Request) -> SesionRespuesta:
+    ip = request.client.host if request.client is not None else "desconocida"
+    return service.login(sesion, datos, ip=ip)
 
 
 @router.post("/refresh", response_model=SesionRespuesta, summary="Renovar tokens")

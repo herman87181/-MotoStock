@@ -412,6 +412,7 @@ def push(contexto: Contexto, operaciones: list[OperacionPush]) -> dict[str, Any]
                 datos.version_control,
                 datos.tipo,
                 datos.contenido,
+                generacion=datos.generacion_servidor,
                 secuencia_local=datos.secuencia_local,
             ) as op:
                 if op.resultado_repetido is not None:
@@ -736,38 +737,27 @@ def _misma_operacion(original: OperacionSincronizacion, recibo: OperacionSincron
     ) == _contenido_canonico(recibo.contenido)
 
 
-def resolver_conflicto(
+TIPOS_REEJECUCION = {"REGISTRAR_VENTA", "ENTRADA"}
+
+
+def _respuesta_resolucion(original: OperacionSincronizacion, accion: str) -> dict[str, Any]:
+    assert original.resolucion_id is not None and original.resuelto_en is not None
+    return {
+        "id": original.id,
+        "estado": original.estado,
+        "accion": accion,
+        "resolucion_id": original.resolucion_id,
+        "resuelto_en": original.resuelto_en,
+        "resultado": original.resultado,
+    }
+
+
+def _recibo_a_vincular(
+    sesion: Session,
     contexto: Contexto,
-    conflicto_id: uuid.UUID,
-    id_resolucion: uuid.UUID,
-    motivo: str,
-    accion: str,
+    original: OperacionSincronizacion,
     datos: dict[str, Any],
-) -> dict[str, Any]:
-    sesion = contexto.sesion
-    control = bloquear_control(sesion)
-    if control.dispositivo_autorizado_id != contexto.dispositivo.id or control.estado not in {
-        "MOBILE_ACTIVE",
-        "DESKTOP_ACTIVE",
-    }:
-        raise ErrorMotoStock(
-            "SIN_AUTORIDAD",
-            "Solo la autoridad vigente resuelve conflictos.",
-            status_code=409,
-        )
-    original = sesion.get(OperacionSincronizacion, conflicto_id)
-    if original is None or original.dispositivo_id != contexto.dispositivo.id:
-        raise ErrorMotoStock("CONFLICTO_NO_EXISTE", "Conflicto no encontrado.", status_code=404)
-    if original.estado != "CONFLICTO" or original.resuelto_en is not None:
-        raise ErrorMotoStock(
-            "CONFLICTO_YA_RESUELTO", "El conflicto ya fue resuelto.", status_code=409
-        )
-    if accion != "VINCULAR_RECIBO":
-        raise ErrorMotoStock(
-            "ACCION_NO_SOPORTADA",
-            "Por ahora solo se permite vincular un recibo existente.",
-            status_code=422,
-        )
+) -> OperacionSincronizacion:
     recibo_id = datos.get("recibo_id")
     if recibo_id is None:
         raise ErrorMotoStock("DATOS_INVALIDOS", "Falta recibo_id.", status_code=422)
@@ -798,8 +788,148 @@ def resolver_conflicto(
                 "tipo_recibo": recibo.tipo_operacion,
             },
         )
+    return recibo
+
+
+def _contenido_reconciliado(
+    original: OperacionSincronizacion, datos: dict[str, Any]
+) -> dict[str, Any]:
+    if original.tipo_operacion in TIPOS_REEJECUCION:
+        # Una venta o entrada física no cambia de contenido: se registra tal como
+        # ocurrió, tras corregir el stock con un conteo o ajuste justificado.
+        if datos:
+            raise ErrorMotoStock(
+                "DATOS_INVALIDOS",
+                "Una venta o entrada se reconcilia con su contenido original, sin cambios.",
+                status_code=422,
+            )
+        return original.contenido
+    contenido = datos.get("contenido")
+    if not isinstance(contenido, dict):
+        raise ErrorMotoStock("DATOS_INVALIDOS", "Falta el contenido corregido.", status_code=422)
+    return contenido
+
+
+def resolver_conflicto(
+    contexto: Contexto,
+    conflicto_id: uuid.UUID,
+    id_resolucion: uuid.UUID,
+    motivo: str,
+    accion: str,
+    datos: dict[str, Any],
+) -> dict[str, Any]:
+    """ADR-0002: vincular, registrar reconciliada o declarar no ocurrida.
+
+    Solo resuelve la autoridad vigente y en el mismo dispositivo que generó el
+    conflicto. El original nunca se sobrescribe: pasa a PROCESADA con referencia a la
+    resolución. Reenviar la misma resolución devuelve el mismo resultado.
+    """
+    sesion = contexto.sesion
+    control = bloquear_control(sesion)
+    original = sesion.get(OperacionSincronizacion, conflicto_id)
+    if original is None or original.dispositivo_id != contexto.dispositivo.id:
+        raise ErrorMotoStock("CONFLICTO_NO_EXISTE", "Conflicto no encontrado.", status_code=404)
+    if original.resolucion_id == id_resolucion:
+        return _respuesta_resolucion(original, accion)
+    if original.estado != "CONFLICTO" or original.resuelto_en is not None:
+        raise ErrorMotoStock(
+            "CONFLICTO_YA_RESUELTO", "El conflicto ya fue resuelto.", status_code=409
+        )
+    if control.dispositivo_autorizado_id != contexto.dispositivo.id or control.estado not in {
+        "MOBILE_ACTIVE",
+        "DESKTOP_ACTIVE",
+    }:
+        raise ErrorMotoStock(
+            "SIN_AUTORIDAD",
+            "Solo la autoridad vigente resuelve conflictos.",
+            status_code=409,
+        )
+    anterior = {
+        "estado": "CONFLICTO",
+        "error_codigo": original.error_codigo,
+        "error_detalle": original.error_detalle,
+        "contenido": original.contenido,
+    }
+    nuevo: dict[str, Any] = {"accion": accion, "resolucion_id": str(id_resolucion)}
+
+    if accion == "VINCULAR_RECIBO":
+        recibo = _recibo_a_vincular(sesion, contexto, original, datos)
+        original.resultado = recibo.resultado
+        nuevo["recibo_id"] = str(recibo.id)
+    elif accion == "DECLARAR_NO_OCURRIDA":
+        if (
+            original.tipo_operacion in TIPOS_REEJECUCION
+            and datos.get("confirmar_sin_efecto_fisico") is not True
+        ):
+            raise ErrorMotoStock(
+                "CONFIRMACION_REQUERIDA",
+                "Confirma que la operación no ocurrió físicamente.",
+                status_code=422,
+            )
+        original.resultado = {"resolucion": "NO_OCURRIDA"}
+    elif accion == "REGISTRAR_RECONCILIADA":
+        contenido = _contenido_reconciliado(original, datos)
+        if original.tipo_operacion not in TIPOS_PERMITIDOS:
+            raise ErrorMotoStock(
+                "TIPO_NO_PERMITIDO", "Tipo de operación no reconciliable.", status_code=422
+            )
+        # La operación reconciliada tiene su propio recibo (id_resolucion), bajo la
+        # autoridad y época vigentes; si el stock sigue sin alcanzar, 409 sin efecto.
+        try:
+            with OperacionComercial(
+                contexto,
+                id_resolucion,
+                control.version_control,
+                original.tipo_operacion,
+                contenido,
+                generacion=control.generacion_servidor,
+            ) as op:
+                if op.resultado_repetido is not None:
+                    resultado = op.resultado_repetido
+                else:
+                    resultado = _json_plano(
+                        _ejecutar(contexto, op, original.tipo_operacion, contenido)
+                    )
+                    op.registrar_exito(resultado)
+                    _marcar_resuelto(
+                        sesion,
+                        contexto,
+                        original,
+                        id_resolucion,
+                        resultado,
+                        motivo,
+                        anterior,
+                        {**nuevo, "resultado": resultado},
+                    )
+        except ValidationError as exc:
+            error = _error_payload(exc)
+            raise ErrorMotoStock(
+                error.codigo, error.mensaje, status_code=422, detalles=error.detalles
+            ) from exc
+        sesion.refresh(original)
+        return _respuesta_resolucion(original, accion)
+    else:
+        raise ErrorMotoStock("ACCION_NO_SOPORTADA", "Acción no soportada.", status_code=422)
+
+    _marcar_resuelto(
+        sesion, contexto, original, id_resolucion, original.resultado, motivo, anterior, nuevo
+    )
+    sesion.commit()
+    return _respuesta_resolucion(original, accion)
+
+
+def _marcar_resuelto(
+    sesion: Session,
+    contexto: Contexto,
+    original: OperacionSincronizacion,
+    id_resolucion: uuid.UUID,
+    resultado: dict[str, Any] | None,
+    motivo: str,
+    anterior: dict[str, Any],
+    nuevo: dict[str, Any],
+) -> None:
     original.estado = "PROCESADA"
-    original.resultado = recibo.resultado
+    original.resultado = resultado
     original.resolucion_id = id_resolucion
     original.resuelto_en = _ahora()
     registrar_auditoria(
@@ -808,21 +938,7 @@ def resolver_conflicto(
         accion="RESOLVER_CONFLICTO",
         entidad="operacion_sincronizacion",
         entidad_id=str(original.id),
-        valor_anterior={
-            "estado": "CONFLICTO",
-            "error_codigo": original.error_codigo,
-        },
-        valor_nuevo={
-            "recibo_id": str(recibo.id),
-            "accion": accion,
-            "resolucion_id": str(id_resolucion),
-        },
+        valor_anterior=_json_plano(anterior),
+        valor_nuevo=_json_plano(nuevo),
         motivo=motivo,
     )
-    sesion.commit()
-    return {
-        "id": original.id,
-        "estado": original.estado,
-        "resolucion_id": str(id_resolucion),
-        "resuelto_en": original.resuelto_en,
-    }

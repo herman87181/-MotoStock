@@ -32,6 +32,9 @@ class ApiClient {
   String? refreshToken;
   int controlVersion = 0;
 
+  /// Generación del servidor (ADR-0004); cambia tras restaurar un backup.
+  String generacionServidor = '';
+
   void Function(Sesion sesion)? onSesionRenovada;
   void Function()? onSesionExpirada;
 
@@ -51,12 +54,14 @@ class ApiClient {
     accessToken = sesion.accessToken;
     refreshToken = sesion.refreshToken;
     controlVersion = sesion.control.versionControl;
+    generacionServidor = sesion.control.generacionServidor;
   }
 
   void limpiar() {
     accessToken = null;
     refreshToken = null;
     controlVersion = 0;
+    generacionServidor = '';
   }
 
   Future<dynamic> get(
@@ -71,6 +76,7 @@ class ApiClient {
     bool comercial = false,
     String? idempotencyKey,
     int? controlVersion,
+    String? generacion,
     bool auth = true,
   }) => _peticion(
     'POST',
@@ -79,6 +85,7 @@ class ApiClient {
     comercial: comercial,
     idempotencyKey: idempotencyKey,
     controlVersion: controlVersion,
+    generacion: generacion,
     auth: auth,
   );
 
@@ -154,6 +161,7 @@ class ApiClient {
     bool comercial = false,
     String? idempotencyKey,
     int? controlVersion,
+    String? generacion,
   }) {
     final cabeceras = <String, String>{'Accept': 'application/json'};
     if (auth && accessToken != null) {
@@ -163,6 +171,7 @@ class ApiClient {
       cabeceras['Idempotency-Key'] = idempotencyKey ?? nuevoUuid();
       cabeceras['X-Control-Version'] =
           '${controlVersion ?? this.controlVersion}';
+      cabeceras['X-Generacion-Servidor'] = generacion ?? generacionServidor;
     }
     return cabeceras;
   }
@@ -175,6 +184,7 @@ class ApiClient {
     bool comercial = false,
     String? idempotencyKey,
     int? controlVersion,
+    String? generacion,
     bool auth = true,
   }) async {
     if (auth) await _asegurarToken();
@@ -187,6 +197,7 @@ class ApiClient {
       comercial: comercial,
       idempotencyKey: clave,
       controlVersion: controlVersion,
+      generacion: generacion,
       auth: auth,
     );
 
@@ -199,6 +210,7 @@ class ApiClient {
         comercial: comercial,
         idempotencyKey: clave,
         controlVersion: controlVersion,
+        generacion: generacion,
         auth: auth,
       );
     }
@@ -221,6 +233,7 @@ class ApiClient {
     required bool comercial,
     required String idempotencyKey,
     int? controlVersion,
+    String? generacion,
     required bool auth,
   }) async {
     final cabeceras = _cabeceras(
@@ -228,6 +241,7 @@ class ApiClient {
       comercial: comercial,
       idempotencyKey: idempotencyKey,
       controlVersion: controlVersion,
+      generacion: generacion,
     );
     final uri = _uri(path, query);
     final Future<http.Response> envio;

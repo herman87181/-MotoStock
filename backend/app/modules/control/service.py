@@ -16,6 +16,7 @@ from app.core.operaciones import (
     bloquear_control,
     epoca_origen_drenaje,
     registrar_auditoria,
+    validar_generacion,
 )
 from app.core.security import hash_token
 from app.models.auth import Dispositivo, Sesion
@@ -28,6 +29,8 @@ from app.models.control import (
 from app.models.sync import OperacionSincronizacion
 from app.modules.control.schemas import (
     ControlActivate,
+    ControlActivateInicial,
+    ControlCancel,
     ControlRelease,
     ControlRequest,
     ControlStatusRespuesta,
@@ -272,6 +275,7 @@ def solicitar_transferencia(contexto: Contexto, datos: ControlRequest) -> dict[s
             status_code=409,
             detalles={"transferencia_id": str(control.transferencia_id)},
         )
+    validar_generacion(control, datos.generacion_servidor)
     _validar_version(control, datos.version_esperada)
     destino = sesion.get(Dispositivo, datos.destino_id)
     if destino is None or not destino.activo or destino.revocado_en is not None:
@@ -399,6 +403,7 @@ def liberar_transferencia(contexto: Contexto, datos: ControlRelease) -> dict[str
         )
     if control.origen_id != contexto.dispositivo.id:
         raise ErrorMotoStock("SIN_ACCESO", "Solo el dispositivo origen libera.", status_code=403)
+    validar_generacion(control, datos.generacion_servidor)
     _validar_version(control, datos.version_control)
     if not datos.sin_pendientes:
         raise ErrorMotoStock(
@@ -455,6 +460,7 @@ def activar_transferencia(contexto: Contexto, datos: ControlActivate) -> dict[st
         )
     if control.destino_id != contexto.dispositivo.id:
         raise ErrorMotoStock("SIN_ACCESO", "Solo el dispositivo destino activa.", status_code=403)
+    validar_generacion(control, datos.generacion_servidor)
     _validar_version(control, datos.version_control)
     origen = sesion.get(Dispositivo, control.origen_id or uuid.uuid4())
     if origen is not None and origen.tipo == "MOBILE":
@@ -485,6 +491,108 @@ def activar_transferencia(contexto: Contexto, datos: ControlActivate) -> dict[st
         entidad="control",
         entidad_id=str(control.transferencia_id),
         valor_nuevo=serializar_control(control),
+    )
+    respuesta = serializar_control(control)
+    sesion.commit()
+    return respuesta
+
+
+def activar_inicial(contexto: Contexto, datos: ControlActivateInicial) -> dict[str, Any]:
+    """ADR-0006: primera autoridad, explícita y solo con el control sin asignar.
+
+    El móvil debe haber aplicado el bootstrap (cursor ≥ cursor central); sin autoridad
+    nadie escribe, así que el cursor central no avanza entre su bootstrap y esta
+    llamada. Repetirla tras perder la respuesta devuelve el mismo estado.
+    """
+    sesion = contexto.sesion
+    control = bloquear_control(sesion)
+    if control.estado != "UNASSIGNED":
+        if (
+            control.dispositivo_autorizado_id == contexto.dispositivo.id
+            and control.transferencia_id is None
+            and control.version_control == datos.version_control + 1
+        ):
+            return serializar_control(control)
+        raise ErrorMotoStock(
+            "CONTROL_YA_ASIGNADO",
+            "El control ya está asignado; usa una transferencia.",
+            status_code=409,
+            detalles={"estado": control.estado},
+        )
+    validar_generacion(control, datos.generacion_servidor)
+    _validar_version(control, datos.version_control)
+    if contexto.dispositivo.tipo == "MOBILE" and datos.cursor_aplicado < control.ultimo_cursor:
+        raise ErrorMotoStock(
+            "CURSOR_INSUFICIENTE",
+            "Aplica el bootstrap completo antes de activar el control.",
+            status_code=409,
+            detalles={"cursor_requerido": control.ultimo_cursor},
+        )
+    control.dispositivo_autorizado_id = contexto.dispositivo.id
+    control.estado = "MOBILE_ACTIVE" if contexto.dispositivo.tipo == "MOBILE" else "DESKTOP_ACTIVE"
+    control.version_control += 1
+    registrar_auditoria(
+        sesion,
+        contexto,
+        accion="ACTIVAR_CONTROL_INICIAL",
+        entidad="control",
+        entidad_id="1",
+        valor_nuevo=serializar_control(control),
+    )
+    respuesta = serializar_control(control)
+    sesion.commit()
+    return respuesta
+
+
+def cancelar_transferencia(contexto: Contexto, datos: ControlCancel) -> dict[str, Any]:
+    """ADR-0003 B: solo en etapas donde el origen no puede tener escrituras perdidas.
+
+    - PC→móvil en PREPARANDO_DESTINO: cancela la PC origen (no opera offline).
+    - Móvil→PC en DRENANDO_MOVIL: cancela el móvil origen, que descongela su cola.
+    En ambos casos la autoridad vuelve al origen con una época nueva, de modo que un
+    `activate` tardío del destino falla. ORIGEN_LIBERADO no se cancela por API.
+    """
+    sesion = contexto.sesion
+    control = bloquear_control(sesion)
+    if control.transferencia_id != datos.transferencia_id:
+        raise ErrorMotoStock(
+            "TRANSFERENCIA_NO_EXISTE", "Transferencia no encontrada.", status_code=404
+        )
+    if (
+        control.etapa == "CANCELADA"
+        and control.dispositivo_autorizado_id == contexto.dispositivo.id
+    ):
+        return serializar_control(control)
+    if control.estado != "TRANSFERRING":
+        raise ErrorMotoStock(
+            "TRANSFERENCIA_NO_ACTIVA", "La transferencia no está en curso.", status_code=409
+        )
+    if control.origen_id != contexto.dispositivo.id:
+        raise ErrorMotoStock("SIN_ACCESO", "Solo el dispositivo origen cancela.", status_code=403)
+    validar_generacion(control, datos.generacion_servidor)
+    _validar_version(control, datos.version_control)
+    seguras = {"PREPARANDO_DESTINO", "DRENANDO_MOVIL"}
+    if control.etapa not in seguras:
+        raise ErrorMotoStock(
+            "CANCELACION_NO_SEGURA",
+            "El origen ya liberó la autoridad; completa la activación en el destino.",
+            status_code=409,
+            detalles={"etapa": control.etapa},
+        )
+    anterior = serializar_control(control)
+    control.estado = "MOBILE_ACTIVE" if contexto.dispositivo.tipo == "MOBILE" else "DESKTOP_ACTIVE"
+    control.dispositivo_autorizado_id = contexto.dispositivo.id
+    control.etapa = "CANCELADA"
+    control.version_control += 1
+    registrar_auditoria(
+        sesion,
+        contexto,
+        accion="CANCELAR_TRANSFERENCIA",
+        entidad="control",
+        entidad_id=str(control.transferencia_id),
+        valor_anterior=anterior,
+        valor_nuevo=serializar_control(control),
+        motivo=datos.motivo,
     )
     respuesta = serializar_control(control)
     sesion.commit()

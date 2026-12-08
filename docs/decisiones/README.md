@@ -11,8 +11,8 @@ pueden validarse localmente y documentarse aquí.
 | ADR | Tema | Estado |
 |---|---|---|
 | [ADR-0001](ADR-0001-versiones-fase-0.md) | Versiones de Python, PostgreSQL, Flutter y Android | Aceptada para fase 0 |
-| [ADR-0002](ADR-0002-resolucion-conflictos-por-tipo.md) | Resolución de conflictos de sincronización por tipo | Propuesta |
-| [ADR-0003](ADR-0003-transferencia-cancelada-y-epocas-obsoletas.md) | Drenaje, transferencia cancelada y épocas obsoletas | Propuesta (parte A implementada) |
-| [ADR-0004](ADR-0004-generacion-servidor.md) | Contrato de `generacion_servidor` | Propuesta |
-| [ADR-0005](ADR-0005-retencion-recibos-y-cambios.md) | Retención de recibos, resultados y cambios | Propuesta |
-| [ADR-0006](ADR-0006-asignacion-inicial-de-autoridad.md) | Asignación inicial de autoridad | Propuesta |
+| [ADR-0002](ADR-0002-resolucion-conflictos-por-tipo.md) | Resolución de conflictos de sincronización por tipo | Aceptada, implementada |
+| [ADR-0003](ADR-0003-transferencia-cancelada-y-epocas-obsoletas.md) | Drenaje, transferencia cancelada y épocas obsoletas | Aceptada (A y B implementadas) |
+| [ADR-0004](ADR-0004-generacion-servidor.md) | Contrato de `generacion_servidor` | Aceptada, implementada |
+| [ADR-0005](ADR-0005-retencion-recibos-y-cambios.md) | Retención de recibos, resultados y cambios | Aceptada |
+| [ADR-0006](ADR-0006-asignacion-inicial-de-autoridad.md) | Asignación inicial de autoridad | Aceptada con ajuste, implementada |

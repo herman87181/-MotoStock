@@ -128,6 +128,41 @@ class _PantallaControlState extends State<PantallaControl> {
     );
   }
 
+  Future<void> _cancelarTransferencia() async {
+    final control = estado.sesion?.control;
+    final transferencia = control?.transferencia;
+    if (control == null || transferencia == null) return;
+    final ok = await confirmar(
+      context,
+      titulo: 'Cancelar la transferencia',
+      mensaje:
+          'El móvil todavía no activó la autoridad. Si cancelas, esta PC la '
+          'recupera y una activación tardía del móvil será rechazada.',
+      accion: 'Cancelar transferencia',
+    );
+    if (!ok) return;
+    await _ejecutar(
+      () => estado.servicio.cancelarControl(
+        transferenciaId: transferencia.transferenciaId,
+        versionControl: control.versionControl,
+        motivo: 'Cancelada desde la PC: el móvil no activó la autoridad',
+      ),
+      'Transferencia cancelada. Esta PC conserva la autoridad.',
+    );
+  }
+
+  Future<void> _tomarAutoridadInicial() async {
+    final control = estado.sesion?.control;
+    if (control == null) return;
+    await _ejecutar(
+      () => estado.servicio.activarControlInicial(
+        versionControl: control.versionControl,
+        cursorAplicado: control.ultimoCursor,
+      ),
+      'Esta PC tiene ahora la autoridad comercial.',
+    );
+  }
+
   Future<void> _generarToken() async {
     setState(() => _ocupado = true);
     try {
@@ -196,6 +231,8 @@ class _PantallaControlState extends State<PantallaControl> {
                 ocupado: _ocupado,
                 alSolicitar: _solicitarParaEstaPc,
                 alActivar: _activarEnEstaPc,
+                alCancelar: _cancelarTransferencia,
+                alTomarInicial: _tomarAutoridadInicial,
               ),
               const SizedBox(height: 14),
               _TarjetaDispositivos(
@@ -239,6 +276,8 @@ String etiquetaEtapa(String? etapa) {
       return 'El origen liberó la autoridad. El destino ya puede activarla.';
     case 'COMPLETADA':
       return 'Transferencia completada.';
+    case 'CANCELADA':
+      return 'La transferencia se canceló; la autoridad volvió al origen.';
     default:
       return 'Estado de transferencia: ${etapa ?? 'desconocido'}.';
   }
@@ -251,6 +290,8 @@ class _TarjetaAutoridad extends StatelessWidget {
     required this.ocupado,
     required this.alSolicitar,
     required this.alActivar,
+    required this.alCancelar,
+    required this.alTomarInicial,
   });
 
   final AppState estado;
@@ -258,6 +299,8 @@ class _TarjetaAutoridad extends StatelessWidget {
   final bool ocupado;
   final VoidCallback alSolicitar;
   final VoidCallback alActivar;
+  final VoidCallback alCancelar;
+  final VoidCallback alTomarInicial;
 
   @override
   Widget build(BuildContext context) {
@@ -271,6 +314,10 @@ class _TarjetaAutoridad extends StatelessWidget {
     final puedeActivar =
         soyDestino && transferencia?.etapa == 'ORIGEN_LIBERADO';
     final movilTieneAutoridad = control.estado == 'MOBILE_ACTIVE';
+    final puedeCancelar = enTransferencia &&
+        transferencia?.origenId == propio &&
+        transferencia?.etapa == 'PREPARANDO_DESTINO';
+    final sinAsignar = control.estado == 'UNASSIGNED';
 
     return Tarjeta(
       titulo: 'Autoridad comercial',
@@ -320,7 +367,7 @@ class _TarjetaAutoridad extends StatelessWidget {
             const Aviso(
               texto: 'No hay un dispositivo con autoridad comercial asignada.',
             ),
-          if (movilTieneAutoridad || puedeActivar) ...[
+          if (movilTieneAutoridad || puedeActivar || puedeCancelar || sinAsignar) ...[
             const SizedBox(height: 14),
             Wrap(
               spacing: 10,
@@ -336,6 +383,18 @@ class _TarjetaAutoridad extends StatelessWidget {
                     onPressed: ocupado ? null : alActivar,
                     icon: const Icon(Icons.verified_user_outlined),
                     label: const Text('Activar autoridad en esta PC'),
+                  ),
+                if (puedeCancelar)
+                  OutlinedButton.icon(
+                    onPressed: ocupado ? null : alCancelar,
+                    icon: const Icon(Icons.undo),
+                    label: const Text('Cancelar transferencia'),
+                  ),
+                if (sinAsignar)
+                  FilledButton.icon(
+                    onPressed: ocupado ? null : alTomarInicial,
+                    icon: const Icon(Icons.verified_user_outlined),
+                    label: const Text('Tomar la autoridad en esta PC'),
                   ),
               ],
             ),

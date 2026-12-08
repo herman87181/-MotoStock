@@ -6,7 +6,8 @@ import uuid
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from app.core.codigos import FormatoCodigo, limpiar_transporte, validar_codigo
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 CENTIMOS = Field(ge=0, le=999_999_999_999, strict=True)
 
@@ -35,26 +36,33 @@ class CategoriaRespuesta(BaseModel):
     actualizado_en: datetime
 
 
-class CodigoEntrada(BaseModel):
+class _CodigoValidado(BaseModel):
+    """Código de fábrica o interno: exacto salvo delimitadores de transporte (H-27/30)."""
+
     model_config = ConfigDict(extra="forbid")
-    id: uuid.UUID
     codigo: str = Field(min_length=1, max_length=128)
-    formato: str = Field(min_length=1, max_length=20)
+    formato: FormatoCodigo
 
-
-class CodigoAlta(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    id: uuid.UUID
-    codigo: str = Field(min_length=1, max_length=128)
-    formato: str = Field(min_length=1, max_length=20)
-    version_esperada: int = Field(gt=0, strict=True)
-
-    @field_validator("codigo")
+    @field_validator("codigo", mode="before")
     @classmethod
-    def _codigo_exacto(cls, valor: str) -> str:
-        if not valor or valor.strip() != valor:
-            raise ValueError("el código se conserva exacto, sin espacios externos")
-        return valor
+    def _quitar_transporte(cls, valor: object) -> object:
+        return limpiar_transporte(valor) if isinstance(valor, str) else valor
+
+    @model_validator(mode="after")
+    def _simbologia(self) -> _CodigoValidado:
+        motivo = validar_codigo(self.codigo, self.formato)
+        if motivo is not None:
+            raise ValueError(motivo)
+        return self
+
+
+class CodigoEntrada(_CodigoValidado):
+    id: uuid.UUID
+
+
+class CodigoAlta(_CodigoValidado):
+    id: uuid.UUID
+    version_esperada: int = Field(gt=0, strict=True)
 
 
 class CodigoRespuesta(BaseModel):

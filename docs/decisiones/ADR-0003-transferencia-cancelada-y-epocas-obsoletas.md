@@ -1,8 +1,6 @@
 # ADR-0003 — Drenaje, transferencia cancelada y operaciones de época obsoleta
 
-- **Estado:** Propuesta. La parte A ya está implementada como corrección de
-  auditoría y requiere ratificación. Las partes B y C están pendientes de
-  aprobación del propietario.
+- **Estado:** Aceptada el 2026-12-08. El propietario pidió terminar todo sin nuevas consultas; se adoptaron las opciones recomendadas en esta ADR. Partes A y B implementadas; la parte C es responsabilidad de los clientes.
 - **Fecha:** 2026-12-07
 - **Origen:** auditoría de fases 1–4: H-06, H-11, H-14 y H-24, más el defecto de
   drenaje encontrado al corregirlos.
@@ -87,3 +85,19 @@ vuelve a tener autoridad, el propietario decide para cada una:
 1. ¿Se aprueba el endpoint `/control/cancel` con las condiciones de la tabla, o solo
    el CLI de administrador?
 2. ¿Se añade la columna `version_origen`, o basta la derivación documentada?
+
+## Resolución (2026-12-08)
+
+1. **`/control/cancel`:** aprobado, limitado a `PREPARANDO_DESTINO` (cancela la PC
+   origen) y `DRENANDO_MOVIL` (cancela el móvil origen). `ORIGEN_LIBERADO` responde
+   409 `CANCELACION_NO_SEGURA`. La etapa queda `CANCELADA` y la época sube en 1, así
+   que un `activate` tardío falla. Para lo demás (dispositivo perdido, transferencia
+   atascada tras liberar) existe el CLI
+   `python -m app.cli control-reasignar --dispositivo <id>|--sin-asignar --motivo … --confirmar`,
+   auditado con actor `ADMIN`; sin `--confirmar` no cambia nada.
+2. **Columna `version_origen`:** no se añade. Basta la derivación documentada
+   (`version_control − 1`), porque solo `solicitar_transferencia` deja el control en
+   `TRANSFERRING` y siempre incrementa en exactamente 1.
+
+Pruebas: `backend/tests/integration/test_adr_autoridad.py` (sección ADR-0003 B) y
+`test_control.py`.

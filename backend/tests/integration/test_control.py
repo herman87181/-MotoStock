@@ -37,6 +37,7 @@ def test_transferencia_completa_ida_y_vuelta(cliente: TestClient, desktop: dict[
             "transferencia_id": str(uuid.uuid4()),
             "destino_id": movil_id,
             "version_esperada": desktop["control_version"],
+            "generacion_servidor": desktop["generacion"],
         },
         headers={"Authorization": f"Bearer {desktop['access_token']}"},
     )
@@ -52,6 +53,7 @@ def test_transferencia_completa_ida_y_vuelta(cliente: TestClient, desktop: dict[
         json={
             "transferencia_id": transferencia_id,
             "version_control": version,
+            "generacion_servidor": desktop["generacion"],
             "sin_pendientes": True,
         },
         headers={"Authorization": f"Bearer {desktop['access_token']}"},
@@ -65,6 +67,7 @@ def test_transferencia_completa_ida_y_vuelta(cliente: TestClient, desktop: dict[
         json={
             "transferencia_id": transferencia_id,
             "version_control": version,
+            "generacion_servidor": movil["generacion"],
             "cursor_aplicado": requerido,
         },
         headers={"Authorization": f"Bearer {movil['access_token']}"},
@@ -84,6 +87,7 @@ def test_transferencia_completa_ida_y_vuelta(cliente: TestClient, desktop: dict[
             "transferencia_id": str(uuid.uuid4()),
             "destino_id": desktop_id,
             "version_esperada": movil["control_version"],
+            "generacion_servidor": movil["generacion"],
         },
         headers={"Authorization": f"Bearer {movil['access_token']}"},
     )
@@ -98,6 +102,7 @@ def test_transferencia_completa_ida_y_vuelta(cliente: TestClient, desktop: dict[
         json={
             "transferencia_id": transferencia_regreso,
             "version_control": version_regreso,
+            "generacion_servidor": movil["generacion"],
             "secuencia_final": 0,
             "sin_pendientes": True,
         },
@@ -110,6 +115,7 @@ def test_transferencia_completa_ida_y_vuelta(cliente: TestClient, desktop: dict[
         json={
             "transferencia_id": transferencia_regreso,
             "version_control": version_regreso,
+            "generacion_servidor": desktop["generacion"],
             "cursor_aplicado": 0,
         },
         headers={"Authorization": f"Bearer {desktop['access_token']}"},
@@ -133,6 +139,7 @@ def test_no_se_puede_liberar_con_pendientes(cliente: TestClient, desktop: dict[s
             "transferencia_id": str(uuid.uuid4()),
             "destino_id": movil["dispositivo"]["id"],
             "version_esperada": desktop["control_version"],
+            "generacion_servidor": desktop["generacion"],
         },
         headers={"Authorization": f"Bearer {desktop['access_token']}"},
     ).json()
@@ -141,6 +148,7 @@ def test_no_se_puede_liberar_con_pendientes(cliente: TestClient, desktop: dict[s
         json={
             "transferencia_id": solicitud["transferencia"]["transferencia_id"],
             "version_control": solicitud["version_control"],
+            "generacion_servidor": desktop["generacion"],
             "sin_pendientes": False,
         },
         headers={"Authorization": f"Bearer {desktop['access_token']}"},
@@ -165,6 +173,7 @@ def _push_categoria(
                     "tipo": "CREAR_CATEGORIA",
                     "secuencia_local": secuencia,
                     "version_control": version,
+                    "generacion_servidor": movil["generacion"],
                     "fecha_dispositivo": datetime.now(UTC).isoformat(),
                     "contenido": {"id": str(uuid.uuid4()), "nombre": f"Offline {secuencia}"},
                 }
@@ -185,6 +194,7 @@ def _release(
     cuerpo: dict[str, Any] = {
         "transferencia_id": transferencia["transferencia"]["transferencia_id"],
         "version_control": transferencia["version_control"],
+        "generacion_servidor": movil["generacion"],
         "sin_pendientes": True,
     }
     if secuencia_final is not None:
@@ -208,6 +218,7 @@ def test_drenaje_movil_a_pc_con_release_verificado(
             "transferencia_id": str(uuid.uuid4()),
             "destino_id": pc["dispositivo"]["id"],
             "version_esperada": epoca,
+            "generacion_servidor": movil["generacion"],
         },
         headers=_auth(movil),
     ).json()
@@ -251,6 +262,7 @@ def test_drenaje_movil_a_pc_con_release_verificado(
         json={
             "transferencia_id": transferencia["transferencia"]["transferencia_id"],
             "version_control": transferencia["version_control"],
+            "generacion_servidor": pc["generacion"],
             "cursor_aplicado": 0,
         },
         headers=_auth(pc),
@@ -273,6 +285,7 @@ def test_release_movil_con_conflicto_abierto_se_rechaza(
                     "tipo": "CREAR_CATEGORIA",
                     "secuencia_local": 1,
                     "version_control": epoca,
+                    "generacion_servidor": movil["generacion"],
                     "fecha_dispositivo": datetime.now(UTC).isoformat(),
                     "contenido": {"id": "no-es-uuid", "nombre": "Mal"},
                 }
@@ -288,6 +301,7 @@ def test_release_movil_con_conflicto_abierto_se_rechaza(
             "transferencia_id": str(uuid.uuid4()),
             "destino_id": pc["dispositivo"]["id"],
             "version_esperada": epoca,
+            "generacion_servidor": movil["generacion"],
         },
         headers=_auth(movil),
     ).json()

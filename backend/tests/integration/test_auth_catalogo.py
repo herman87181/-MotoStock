@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 
 from tests.integration.apoyo import (
     PASSWORD,
+    auth,
     cabeceras,
     crear_categoria,
     crear_producto,
@@ -52,12 +53,23 @@ def test_refresh_rotacion_y_reutilizacion(cliente: TestClient, propietario: obje
     assert tras_reuso.status_code == 401
 
 
-def test_logout_bloqueado_con_control(cliente: TestClient, propietario: object) -> None:
-    sesion = iniciar_sesion(cliente)
-    respuesta = cliente.post(
-        f"{API}/auth/logout",
-        headers={"Authorization": f"Bearer {sesion['access_token']}"},
-    )
+def test_logout_pc_conserva_control_y_movil_con_permiso_no_sale(
+    cliente: TestClient, propietario: object
+) -> None:
+    """H-20: la PC no tiene pendientes offline; el móvil con permiso debe transferir."""
+    pc = iniciar_sesion(cliente)
+    salida = cliente.post(f"{API}/auth/logout", headers=auth(pc))
+    assert salida.status_code == 204, salida.text
+    otra_pc = iniciar_sesion(cliente, dispositivo_id=pc["dispositivo"]["id"])
+    assert otra_pc["control"]["estado"] == "DESKTOP_ACTIVE"
+    assert otra_pc["control"]["dispositivo_autorizado_id"] == pc["dispositivo"]["id"]
+
+
+def test_logout_movil_con_permiso_offline_bloqueado(
+    cliente: TestClient, propietario: object
+) -> None:
+    movil = iniciar_sesion(cliente, tipo="MOBILE")
+    respuesta = cliente.post(f"{API}/auth/logout", headers=auth(movil))
     assert respuesta.status_code == 409
     assert respuesta.json()["error"]["codigo"] == "CONTROL_ACTIVO"
 
@@ -190,3 +202,67 @@ def test_idempotencia_catalogo(cliente: TestClient, desktop: dict[str, Any]) -> 
     )
     assert conflicto.status_code == 409
     assert conflicto.json()["error"]["codigo"] == "IDEMPOTENCIA_CONFLICTO"
+
+
+def _login(cliente: TestClient, usuario: str, password: str) -> Any:
+    return cliente.post(
+        f"{API}/auth/login",
+        json={
+            "nombre_usuario": usuario,
+            "password": password,
+            "dispositivo": {"tipo": "DESKTOP", "nombre": "PC"},
+        },
+    )
+
+
+def test_login_bloqueado_tras_fallos_sin_revelar_usuario(
+    cliente: TestClient, propietario: object, sesion_bd: Any
+) -> None:
+    """H-16: 5 fallos → 429 con Retry-After; igual para un usuario inexistente."""
+    from app.models.auth import IntentoLogin
+
+    for nombre in ("propietario", "no-existe"):
+        for _ in range(5):
+            assert _login(cliente, nombre, "incorrecta-123").status_code == 401
+        bloqueado = _login(cliente, nombre, "incorrecta-123")
+        assert bloqueado.status_code == 429, bloqueado.text
+        assert bloqueado.json()["error"]["codigo"] == "DEMASIADOS_INTENTOS"
+        assert 1 <= int(bloqueado.headers["Retry-After"]) <= 60
+    # Durante el bloqueo ni la contraseña correcta entra (no hay oráculo de validez).
+    assert _login(cliente, "propietario", PASSWORD).status_code == 429
+    # Ningún registro guarda el nombre de usuario en claro.
+    claves = [i.clave for i in sesion_bd.query(IntentoLogin).all()]
+    assert all("propietario" not in c and "no-existe" not in c for c in claves)
+
+    # Pasado el bloqueo, un login correcto reinicia el contador del usuario.
+    from datetime import UTC, datetime, timedelta
+
+    for intento in sesion_bd.query(IntentoLogin).all():
+        intento.bloqueado_hasta = datetime.now(UTC) - timedelta(seconds=1)
+    sesion_bd.flush()
+    assert _login(cliente, "propietario", PASSWORD).status_code == 200
+    assert _login(cliente, "propietario", "incorrecta-123").status_code == 401
+
+
+def test_password_temporal_solo_permite_cambiarla(
+    cliente: TestClient, propietario: Any, sesion_bd: Any
+) -> None:
+    """H-23: tras un reset administrativo la sesión queda restringida."""
+    propietario.debe_cambiar_password = True
+    sesion_bd.flush()
+    sesion = iniciar_sesion(cliente, activar=False)
+    assert sesion["usuario"]["debe_cambiar_password"] is True
+    assert cliente.get(f"{API}/auth/me", headers=auth(sesion)).status_code == 200
+    bloqueada = cliente.get(f"{API}/categorias", headers=auth(sesion))
+    assert bloqueada.status_code == 403
+    assert bloqueada.json()["error"]["codigo"] == "CAMBIO_PASSWORD_REQUERIDO"
+    cambio = cliente.post(
+        f"{API}/auth/change-password",
+        json={"password_actual": PASSWORD, "password_nuevo": "OtraClaveSegura789!"},
+        headers=auth(sesion),
+    )
+    assert cambio.status_code == 204, cambio.text
+    nueva = iniciar_sesion(
+        cliente, password="OtraClaveSegura789!", dispositivo_id=sesion["dispositivo"]["id"]
+    )
+    assert cliente.get(f"{API}/categorias", headers=auth(nueva)).status_code == 200

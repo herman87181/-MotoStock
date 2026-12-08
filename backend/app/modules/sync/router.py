@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from typing import Annotated, Any
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
@@ -20,6 +20,7 @@ from app.modules.sync.schemas import (
     PushRespuesta,
     ReciboRespuesta,
     ResolucionEntrada,
+    ResolucionRespuesta,
 )
 
 router = APIRouter(prefix="/sync", tags=["sincronización"])
@@ -70,15 +71,17 @@ def listar_conflictos(
     )
 
 
-@router.post("/conflicts/{conflicto_id}/resolve")
+@router.post("/conflicts/{conflicto_id}/resolve", response_model=ResolucionRespuesta)
 def resolver_conflicto(
     conflicto_id: uuid.UUID, datos: ResolucionEntrada, contexto: Ctx
-) -> dict[str, Any]:
-    return service.resolver_conflicto(
-        contexto,
-        conflicto_id,
-        datos.id_resolucion,
-        datos.motivo,
-        datos.accion,
-        datos.datos,
+) -> ResolucionRespuesta:
+    return ResolucionRespuesta.model_validate(
+        service.resolver_conflicto(
+            contexto,
+            conflicto_id,
+            datos.id_resolucion,
+            datos.motivo,
+            datos.accion,
+            datos.datos,
+        )
     )

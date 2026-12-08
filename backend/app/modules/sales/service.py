@@ -55,8 +55,15 @@ def a_centimos(valor: Decimal) -> int:
     return int((valor * CENTIMOS).to_integral_value(rounding=ROUND_HALF_UP))
 
 
-def repartir_descuento(subtotales: list[int], descuento: int) -> list[int]:
-    """Reparte el descuento proporcionalmente con el método del mayor resto."""
+def repartir_descuento(
+    subtotales: list[int], descuento: int, claves: list[str] | None = None
+) -> list[int]:
+    """Reparte el descuento proporcionalmente con el método del mayor resto.
+
+    Empates de resto: por la clave UUID de la línea (docs/04), así el resultado no
+    depende del orden de envío y coincide en Kotlin, Dart y Python (H-28).
+    """
+    claves = claves if claves is not None else [f"{i:08d}" for i in range(len(subtotales))]
     total = sum(subtotales)
     if descuento == 0:
         return [0 for _ in subtotales]
@@ -68,14 +75,11 @@ def repartir_descuento(subtotales: list[int], descuento: int) -> list[int]:
         raise ErrorMotoStock(
             "DESCUENTO_INVALIDO", "El descuento supera el subtotal.", status_code=409
         )
-    exactos = [Decimal(s) * Decimal(descuento) / Decimal(total) for s in subtotales]
-    asignados = [int(valor) for valor in exactos]
+    # Aritmética entera exacta: piso de la cuota racional y su resto.
+    asignados = [s * descuento // total for s in subtotales]
+    restos = [s * descuento % total for s in subtotales]
     restante = descuento - sum(asignados)
-    orden = sorted(
-        range(len(subtotales)),
-        key=lambda i: exactos[i] - asignados[i],
-        reverse=True,
-    )
+    orden = sorted(range(len(subtotales)), key=lambda i: (-restos[i], claves[i]))
     for indice in orden[:restante]:
         asignados[indice] += 1
     return asignados
@@ -311,10 +315,14 @@ def registrar_venta(
             )
         vistos.add(linea.producto_id)
 
+    # docs/07 paso 3: bloquear productos en orden de UUID para evitar interbloqueos.
+    bloqueados = {
+        producto_id: _pedir_producto(sesion, producto_id) for producto_id in sorted(vistos, key=str)
+    }
     productos: dict[uuid.UUID, Producto] = {}
     subtotales: list[int] = []
     for linea in datos.productos:
-        producto = _pedir_producto(sesion, linea.producto_id)
+        producto = bloqueados[linea.producto_id]
         if not producto.activo:
             raise ErrorMotoStock("PRODUCTO_INACTIVO", "El producto está inactivo.", status_code=409)
         precio_actual = a_centimos(producto.precio_venta)
@@ -356,7 +364,11 @@ def registrar_venta(
         )
     total = subtotal - datos.descuento_centimos
     _validar_pagos(datos, total)
-    descuentos = repartir_descuento(subtotales, datos.descuento_centimos)
+    descuentos = repartir_descuento(
+        subtotales,
+        datos.descuento_centimos,
+        [str(linea.producto_id) for linea in datos.productos],
+    )
 
     fecha = datos.fecha or _ahora()
     operacion = OperacionInventario(
@@ -617,7 +629,9 @@ def _validar_cubre_pendiente(
     lineas: list[tuple[DetalleVenta, int, bool, int]],
 ) -> None:
     """La anulación aplica a todas las cantidades pendientes (docs/05)."""
-    declarado = {detalle.id: cantidad for detalle, cantidad, _, _ in lineas}
+    declarado: dict[uuid.UUID, int] = {}
+    for detalle, cantidad, _, _ in lineas:
+        declarado[detalle.id] = declarado.get(detalle.id, 0) + cantidad
     faltantes = [
         {
             "detalle_venta_id": str(detalle.id),
@@ -659,17 +673,22 @@ def _registrar_devolucion(
     }
     previos = _devuelto_por_detalle(sesion, venta.id)
     devueltos = {detalle_id: cantidad for detalle_id, (cantidad, _) in previos.items()}
-    vistos: set[uuid.UUID] = set()
+    # Una línea puede aparecer dos veces: unidades aptas (reingresan) y dañadas (no),
+    # docs/04 y H-21. El acumulado avanza dentro de la misma devolución para que la
+    # fórmula de piso siga siendo exacta.
+    acumulado = dict(previos)
+    vistos: set[tuple[uuid.UUID, bool]] = set()
     lineas: list[tuple[DetalleVenta, int, bool, int]] = []
     importe_total = 0
     for entrada in detalles_entrada:
-        if entrada.detalle_venta_id in vistos:
+        clave = (entrada.detalle_venta_id, entrada.reingresa_stock)
+        if clave in vistos:
             raise ErrorMotoStock(
                 "DETALLE_DUPLICADO",
-                "Detalle de venta repetido en la devolución.",
+                "Detalle de venta repetido en la devolución con el mismo destino de stock.",
                 status_code=409,
             )
-        vistos.add(entrada.detalle_venta_id)
+        vistos.add(clave)
         detalle = detalles_venta.get(entrada.detalle_venta_id)
         if detalle is None:
             raise ErrorMotoStock(
@@ -677,7 +696,8 @@ def _registrar_devolucion(
                 "El detalle no pertenece a la venta.",
                 status_code=404,
             )
-        pendiente = detalle.cantidad - devueltos.get(detalle.id, 0)
+        devueltas_antes, importe_antes = acumulado.get(detalle.id, (0, 0))
+        pendiente = detalle.cantidad - devueltas_antes
         if entrada.cantidad > pendiente:
             raise ErrorMotoStock(
                 "CANTIDAD_EXCEDIDA",
@@ -686,10 +706,10 @@ def _registrar_devolucion(
                 detalles={"detalle_venta_id": str(detalle.id), "pendiente": pendiente},
             )
         total_linea = a_centimos(detalle.subtotal) - a_centimos(detalle.descuento_asignado)
-        devueltas_antes, importe_antes = previos.get(detalle.id, (0, 0))
         importe = importe_devolucion(
             total_linea, detalle.cantidad, devueltas_antes, importe_antes, entrada.cantidad
         )
+        acumulado[detalle.id] = (devueltas_antes + entrada.cantidad, importe_antes + importe)
         lineas.append((detalle, entrada.cantidad, entrada.reingresa_stock, importe))
         importe_total += importe
     if tipo == "ANULACION" and not permitir_anulacion:
@@ -704,9 +724,10 @@ def _registrar_devolucion(
 
     operacion_id: uuid.UUID | None = None
     operacion_reingreso: OperacionInventario | None = None
-    movimientos: list[tuple[DetalleVenta, int]] = [
-        (detalle, cantidad) for detalle, cantidad, reingresa, _ in lineas if reingresa
-    ]
+    movimientos: list[tuple[DetalleVenta, int]] = sorted(
+        ((detalle, cantidad) for detalle, cantidad, reingresa, _ in lineas if reingresa),
+        key=lambda par: str(par[0].producto_id),
+    )
     if movimientos:
         operacion = OperacionInventario(
             dispositivo_id=contexto.dispositivo.id,

@@ -247,6 +247,7 @@ def test_venta_y_transferencia_simultaneas_respetan_el_fencing(
                 "transferencia_id": str(uuid.uuid4()),
                 "destino_id": movil["dispositivo"]["id"],
                 "version_esperada": version,
+                "generacion_servidor": pc["generacion"],
             },
             headers=cabeceras(pc),
         )
@@ -289,6 +290,7 @@ def test_transferencias_simultaneas_solo_una_gana(cliente_real: TestClient) -> N
                     "transferencia_id": str(uuid.uuid4()),
                     "destino_id": movil["dispositivo"]["id"],
                     "version_esperada": pc["control_version"],
+                    "generacion_servidor": pc["generacion"],
                 },
                 headers=cabeceras(pc),
             )
@@ -384,6 +386,7 @@ def test_transferencia_completa_persiste_entre_peticiones(cliente_real: TestClie
             "transferencia_id": ida,
             "destino_id": movil["dispositivo"]["id"],
             "version_esperada": estado()["version_control"],
+            "generacion_servidor": pc["generacion"],
         },
         headers=cabeceras(pc),
     )
@@ -395,6 +398,7 @@ def test_transferencia_completa_persiste_entre_peticiones(cliente_real: TestClie
         json={
             "transferencia_id": ida,
             "version_control": actual["version_control"],
+            "generacion_servidor": movil["generacion"],
             "cursor_aplicado": actual["ultimo_cursor"],
         },
         headers=cabeceras(movil),
@@ -411,6 +415,7 @@ def test_transferencia_completa_persiste_entre_peticiones(cliente_real: TestClie
             "transferencia_id": vuelta,
             "destino_id": pc["dispositivo"]["id"],
             "version_esperada": estado()["version_control"],
+            "generacion_servidor": pc["generacion"],
         },
         headers=cabeceras(pc),
     )
@@ -420,6 +425,7 @@ def test_transferencia_completa_persiste_entre_peticiones(cliente_real: TestClie
         json={
             "transferencia_id": vuelta,
             "version_control": estado()["version_control"],
+            "generacion_servidor": movil["generacion"],
             "secuencia_final": 0,
             "sin_pendientes": True,
         },
@@ -433,6 +439,7 @@ def test_transferencia_completa_persiste_entre_peticiones(cliente_real: TestClie
         json={
             "transferencia_id": vuelta,
             "version_control": actual["version_control"],
+            "generacion_servidor": pc["generacion"],
             "cursor_aplicado": actual["ultimo_cursor"],
         },
         headers=cabeceras(pc),

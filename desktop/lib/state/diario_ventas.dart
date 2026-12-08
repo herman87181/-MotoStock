@@ -13,10 +13,15 @@ class VentaPendiente {
     required this.versionControl,
     required this.cuerpo,
     required this.creadaEn,
+    this.generacion,
   });
 
   final String clave;
   final int versionControl;
+
+  /// Generación del servidor con la que se selló (ADR-0004). Nula en diarios
+  /// escritos antes de este campo: se usa la vigente del cliente.
+  final String? generacion;
   final Map<String, dynamic> cuerpo;
   final DateTime creadaEn;
 
@@ -25,6 +30,7 @@ class VentaPendiente {
   Map<String, dynamic> aJson() => {
     'clave': clave,
     'version_control': versionControl,
+    if (generacion != null) 'generacion_servidor': generacion,
     'cuerpo': cuerpo,
     'creada_en': creadaEn.toUtc().toIso8601String(),
   };
@@ -38,6 +44,7 @@ class VentaPendiente {
     return VentaPendiente(
       clave: clave,
       versionControl: version,
+      generacion: json['generacion_servidor']?.toString(),
       cuerpo: cuerpo.cast<String, dynamic>(),
       creadaEn:
           DateTime.tryParse(json['creada_en']?.toString() ?? '') ??
@@ -87,6 +94,7 @@ class DiarioVentas {
   Future<ResultadoVenta> confirmar({
     required Map<String, dynamic> cuerpo,
     required int versionControl,
+    String? generacion,
   }) async {
     final previa = await pendiente();
     if (previa != null) {
@@ -98,6 +106,7 @@ class DiarioVentas {
     final nueva = VentaPendiente(
       clave: nuevoUuid(),
       versionControl: versionControl,
+      generacion: generacion,
       cuerpo: {...cuerpo, 'id': cuerpo['id'] ?? nuevoUuid()},
       creadaEn: DateTime.now().toUtc(),
     );

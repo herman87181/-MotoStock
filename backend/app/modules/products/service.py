@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
+from app.core.codigos import limpiar_transporte, variantes_equivalentes
 from app.core.errors import ErrorMotoStock
 from app.core.operaciones import (
     Contexto,
@@ -329,12 +330,14 @@ def _validar_codigos(
 ) -> None:
     vistos: set[str] = set()
     for codigo in codigos:
-        if codigo.codigo in vistos:
+        variantes = variantes_equivalentes(codigo.codigo)
+        if vistos.intersection(variantes):
             raise ErrorMotoStock(
                 "CODIGO_DUPLICADO", "Código repetido en la solicitud.", status_code=409
             )
-        vistos.add(codigo.codigo)
-        consulta = select(CodigoBarras.id).where(CodigoBarras.codigo == codigo.codigo)
+        vistos.update(variantes)
+        # Unicidad global, incluso inactivos, y con la equivalencia UPC-A/EAN-13.
+        consulta = select(CodigoBarras.id).where(CodigoBarras.codigo.in_(variantes))
         if excluir_producto is not None:
             consulta = consulta.where(CodigoBarras.producto_id != excluir_producto)
         if sesion.scalar(consulta) is not None:
@@ -664,7 +667,12 @@ def obtener_producto(sesion: Session, producto_id: uuid.UUID) -> dict[str, Any]:
 
 
 def buscar_por_codigo(sesion: Session, codigo: str) -> dict[str, Any]:
-    fila = sesion.scalar(select(CodigoBarras).where(CodigoBarras.codigo == codigo))
+    fila = None
+    # Coincidencia exacta primero; luego la representación equivalente UPC-A/EAN-13.
+    for variante in variantes_equivalentes(limpiar_transporte(codigo)):
+        fila = sesion.scalar(select(CodigoBarras).where(CodigoBarras.codigo == variante))
+        if fila is not None:
+            break
     if fila is None:
         raise ErrorMotoStock("CODIGO_DESCONOCIDO", "Código no registrado.", status_code=404)
     producto = _obtener_producto(sesion, fila.producto_id)

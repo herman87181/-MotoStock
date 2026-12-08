@@ -31,10 +31,18 @@ void main() {
     );
     expect(sesion.dispositivo.tipo, 'DESKTOP');
 
+    // ADR-0006: el login no asigna autoridad; la PC la toma explícitamente.
+    final inicial = await servicio.controlStatus();
+    if (inicial.estado == 'UNASSIGNED') {
+      api.controlVersion = (await servicio.activarControlInicial(
+        versionControl: inicial.versionControl,
+        cursorAplicado: inicial.ultimoCursor,
+      )).versionControl;
+    } else {
+      api.controlVersion = inicial.versionControl;
+    }
     final sufijo = DateTime.now().microsecondsSinceEpoch;
     final categoria = await servicio.crearCategoria('Frenos $sufijo');
-    // La primera operación comercial asigna la autoridad si está libre.
-    api.controlVersion = (await servicio.controlStatus()).versionControl;
     final producto = await servicio.crearProducto(
       categoriaId: categoria.id,
       nombre: 'Pastilla de freno $sufijo',

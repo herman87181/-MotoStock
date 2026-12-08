@@ -7,7 +7,7 @@
 | Fecha | 2026-12-07 |
 | Auditor | Claude Code, con método `docs/10_implementacion_pruebas.md` § "Revisión y auditoría por Claude Code" |
 | Entorno | PostgreSQL 17 local de pruebas (`127.0.0.1:5433/motostock_test`, desechable); Python 3.13 vía uv |
-| Dictamen | **REQUIERE_CORRECCIONES**. Al auditar: 3 P0, 13 P1, 11 P2, 4 P3. Tras los bloques 1–6 (§11): 0 P0, 6 P1, 9 P2 y 4 P3 abiertos |
+| Dictamen | **REQUIERE_CORRECCIONES**. Al auditar: 3 P0, 13 P1, 11 P2, 4 P3. Tras los bloques 1–6 (§11): 0 P0, 6 P1, 9 P2 y 4 P3 abiertos. Tras los bloques 7–10 (§12): 0 abiertos; **LISTA_PARA_REVISIÓN del propietario** |
 
 No se modificó código de implementación durante esta auditoría. Archivos creados:
 este informe y la evidencia en `docs/auditorias/evidencia/`.
@@ -374,7 +374,7 @@ la prueba de regresión, se comprobó que fallaba y luego se corrigió.
 | H-08 | CORREGIDO | Ventas, devoluciones con reingreso y todas las operaciones de inventario emiten, en el mismo grupo, `operacion_inventario` y el snapshot de cada `producto` afectado (orden UUID) | `test_pull_lleva_el_stock_resultante_de_cada_operacion` |
 | H-10 | CORREGIDO | El bootstrap entrega todas las ventas de 30 días con detalles y pagos (serialización por lotes) y pagina todos los conteos abiertos | `test_bootstrap_entrega_todas_las_ventas_de_30_dias_con_detalles` (203 ventas, 1 fuera de ventana) |
 | H-09 | CORREGIDO | Toda celda de texto se fuerza a cadena (`data_type="s"`) y lleva `quotePrefix` si empieza por `= + - @ \t \r`. El precio se escribe como `Decimal` | `test_documentos_reportes.py::test_excel_no_escribe_formulas_desde_texto` |
-| H-15 | EN CURSO | Redactadas ADR-0002 a ADR-0006 (`docs/decisiones/`), en estado *Propuesta* hasta que el propietario las apruebe | — |
+| H-15 | CORREGIDO en §12 | Redactadas ADR-0002 a ADR-0006 (`docs/decisiones/`) | — |
 
 **Cambios de comportamiento visibles para clientes:**
 
@@ -410,4 +410,54 @@ existentes que codificaban el comportamiento defectuoso:
 - **Bloque 7:** H-07, H-12, H-13 y H-14. Depende de que el propietario apruebe las
   ADR-0002, 0003 (partes B y C), 0004 y 0006.
 - **Bloques 8–10:** H-16, H-17, H-19 a H-23, H-25 a H-31.
+
+---
+
+## 12. Correcciones aplicadas (bloques 7–10)
+
+El 2026-12-08 el propietario pidió terminar todo sin nuevas consultas («termina todo
+de una vez»). Las preguntas abiertas de las ADR se resolvieron con la opción
+recomendada en cada una y quedaron registradas en su sección «Resolución». Las ADR
+pasaron a *Aceptada*.
+
+| Hallazgo | Estado | Cambio | Prueba de regresión |
+|---|---|---|---|
+| H-07 | CORREGIDO | El login no asigna autoridad. `POST /control/activate-inicial` para PC y móvil; el móvil exige `cursor_aplicado` ≥ cursor central. Con `UNASSIGNED`, toda mutación → 409 `SIN_AUTORIDAD` (ADR-0006, con ajuste: la PC también activa de forma explícita) | `test_adr_autoridad.py`: `test_login_no_asigna_autoridad`, `test_push_movil_sin_activar_no_consume_secuencia`, `test_activacion_inicial_movil_exige_bootstrap_y_es_idempotente` |
+| H-12 | CORREGIDO | Cabecera `X-Generacion-Servidor` y campo `generacion_servidor` en push y control; `GENERACION_OBSOLETA` como fencing; CLI `restauracion-nueva-generacion` (ADR-0004) | `test_generacion_distinta_con_misma_epoca_se_rechaza`, `test_push_con_generacion_obsoleta_no_consume_secuencia_y_reenvio_devuelve_recibo`, `test_cli_nueva_generacion_revoca_sesiones` |
+| H-13 | CORREGIDO | `REGISTRAR_RECONCILIADA` (recibo propio con `id_resolucion`, contenido original para ventas/entradas) y `DECLARAR_NO_OCURRIDA` (con confirmación para ventas/entradas); auditoría con el contenido original (ADR-0002) | `test_venta_en_conflicto_por_stock_se_reconcilia_tras_corregir_stock`, `test_declarar_venta_no_ocurrida_exige_confirmacion`, `test_categoria_en_conflicto_se_registra_con_contenido_corregido`, `test_pc_no_resuelve_conflictos_del_movil` |
+| H-14 | CORREGIDO | `POST /control/cancel` en `PREPARANDO_DESTINO`/`DRENANDO_MOVIL` (etapa `CANCELADA`, época +1); CLI `control-reasignar` con `--confirmar` (ADR-0003 B) | `test_pc_cancela_transferencia_preparando_destino`, `test_movil_cancela_drenaje_y_conserva_autoridad`, `test_no_se_cancela_con_origen_liberado`, `test_cli_reasigna_transferencia_atascada` |
+| H-15 | CORREGIDO | ADR-0002 a 0006 aceptadas con resolución documentada | — |
+| H-16 | CORREGIDO | Tabla `intentos_login` (clave de usuario con SHA-256, sin texto en claro, y por IP); 5 fallos por usuario o 20 por IP → 429 `DEMASIADOS_INTENTOS` con `Retry-After`, 1 min duplicando hasta 15 min | `test_auth_catalogo.py::test_login_bloqueado_tras_fallos_sin_revelar_usuario` |
+| H-17 | CORREGIDO | Migración `7c2e9a41b5d3`: `REVOKE DELETE` en todas las tablas para `motostock_app`; `REVOKE UPDATE` también en `operaciones_inventario` y `devoluciones`. Downgrade restaura los permisos previos | `test_esquema.py::test_rol_runtime_sin_delete_y_append_only_sin_update`, `test_rol_runtime_no_puede_borrar_ventas_ni_recibos`; upgrade/downgrade/re-upgrade en el fixture de sesión |
+| H-19 | CORREGIDO | En REST la `fecha` no puede desviarse más de 10 min del servidor (422 `FECHA_FUERA_DE_TOLERANCIA`); se comprueba **después** del recibo para que un reintento tardío devuelva su resultado. El push offline conserva la fecha del dispositivo | `test_correcciones_p2_p3.py::test_venta_online_con_fecha_fuera_de_tolerancia` |
+| H-20 | CORREGIDO | La PC puede cerrar sesión con el control (no tiene pendientes offline); el móvil con permiso offline sigue bloqueado | `test_logout_pc_conserva_control_y_movil_con_permiso_no_sale`, `test_logout_movil_con_permiso_offline_bloqueado` |
+| H-21 | CORREGIDO | Una línea puede aparecer dos veces con distinto `reingresa_stock`; el acumulado de piso avanza dentro de la misma devolución | `test_devolucion_separa_aptas_y_danadas_de_una_linea` |
+| H-22 | CORREGIDO | Registrar la cuenta de un producto fija su base vigente (`stock_esperado`, `version_stock`); una venta posterior sigue invalidando la confirmación | `test_conteo_se_rebasa_al_volver_a_contar_y_ajuste_determinista` |
+| H-23 | CORREGIDO | Con `debe_cambiar_password`, todo responde 403 `CAMBIO_PASSWORD_REQUERIDO` salvo `me`, `logout` y `change-password` | `test_password_temporal_solo_permite_cambiarla` |
+| H-25 | CORREGIDO | ID del ajuste de conteo = UUIDv5 del ID del conteo | idem H-22 |
+| H-26 | CORREGIDO | Todas las operaciones declaran el modelo `ErrorRespuesta` (401/403/404/409/422/429). **Además** (no estaba en el informe): los errores de schema respondían `{"detail": …}`; ahora usan el sobre uniforme `VALIDACION_FALLIDA` | `test_openapi_declara_error_uniforme_en_todas_las_operaciones`, `test_error_de_schema_usa_el_sobre_uniforme` |
+| H-27 | CORREGIDO | `formato` como enum; checksum GS1 para EAN-13/EAN-8/UPC-A; equivalencia UPC-A ↔ EAN-13 en unicidad y búsqueda | `test_codigos_validan_checksum_y_equivalencia_upc_ean`; vectores en `contracts/vectores_compartidos.json` |
+| H-28 | CORREGIDO | Prorrateo en aritmética entera; desempate por UUID del producto de la línea | `tests/unit/test_vectores_compartidos.py` (incluye invariancia al orden) |
+| H-29 | CORREGIDO | Campo `ventas_anuladas`; la anulada sigue en el bruto y su reembolso resta el mismo día | `test_reporte_cuenta_ventas_anuladas`, `test_reporte_ventas_diarias_y_reembolso_de_otro_dia` |
+| H-30 | CORREGIDO | Validador común: se quitan solo CR/LF/TAB de los extremos en todos los DTO de código | idem H-27 |
+| H-31 | CORREGIDO | Productos bloqueados en orden de UUID en ventas, devoluciones, entradas, salidas, ajustes, reversas y conteos | suite de concurrencia (sin interbloqueos) |
+
+**Pruebas existentes modificadas** porque codificaban el comportamiento anterior:
+
+- `test_logout_bloqueado_con_control` → sustituida por las dos de H-20.
+- `test_reporte_ventas_diarias_y_reembolsos`: registraba por REST una venta con
+  fecha de enero (H-19 lo impide). Ahora la venta entra por push offline y el
+  reembolso se hace hoy; la prueba cubre además AC-17 (reembolso de otro día, neto
+  negativo).
+- Helpers de prueba (`apoyo.py`): el login activa la autoridad inicial como haría el
+  cliente, y las cabeceras y operaciones llevan la generación.
+
+**Contrato:** `contracts/openapi.json` reexportado, `contracts/ejemplos.json`
+ampliado y validado por `tests/unit/test_contrato_ejemplos.py`, cambios listados en
+`contracts/CHANGELOG.md`. El escritorio se adaptó (cabecera de generación persistida
+en el diario, activación inicial tras el login, cancelación de transferencias,
+logout con control) y su E2E contra la API real pasa.
+
+**Dictamen tras §12:** sin hallazgos abiertos de esta auditoría. Las fases 1–4 quedan
+**LISTAS_PARA_REVISIÓN**; solo el propietario puede aprobarlas.
 

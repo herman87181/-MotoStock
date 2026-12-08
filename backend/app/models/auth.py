@@ -110,3 +110,23 @@ class Sesion(Base):
     creado_en: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
+
+
+class IntentoLogin(Base):
+    """Contador de fallos de login por clave (usuario normalizado con hash, o IP).
+
+    H-16: bloqueo progresivo sin Redis. No guarda el nombre de usuario en claro.
+    """
+
+    __tablename__ = "intentos_login"
+    __table_args__ = (
+        CheckConstraint("fallos >= 0", name="ck_intentos_login_fallos"),
+        {"schema": ESQUEMA},
+    )
+
+    clave: Mapped[str] = mapped_column(String(100), primary_key=True)
+    fallos: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    bloqueado_hasta: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    actualizado_en: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
+    )

@@ -198,6 +198,24 @@ usuario; detalle en §11 del informe):
   H-15 en curso; H-16 por decidir alcance), 9 P2 y 4 P3. Fases 1–4 siguen **sin
   aprobar**.
 
+**Correcciones de los bloques 7–10 aplicadas el 2026-12-08** (el propietario pidió
+terminar todo sin nuevas consultas; detalle en §12 del informe):
+
+- **Corregidos:** H-07, H-12 a H-31. ADR-0002 a 0006 *Aceptadas*, con la opción
+  recomendada en cada pregunta abierta (registrada en cada ADR).
+- **Migración nueva** `7c2e9a41b5d3`: tabla `intentos_login` y permisos sin `DELETE`.
+- **Contrato 1.1:** ver `contracts/CHANGELOG.md`. Vectores de equivalencia
+  Python/Kotlin/Dart en `contracts/vectores_compartidos.json`.
+- **Verificación:**
+  - Backend (`uv run pytest` con `.env`): **135 pasadas, 0 fallidas, 0 omitidas**
+    (unitarias 53, integración 82; PostgreSQL 17 real; upgrade → downgrade →
+    re-upgrade en cada sesión de pruebas).
+  - `ruff check`, `ruff format --check`, `mypy app tests`: sin errores.
+  - Escritorio: `flutter analyze` sin hallazgos; `flutter test` 21 pasadas, 1
+    omitida (e2e sin variables); `make desktop-e2e` contra la API real: 1 pasada.
+- **Estado fases 1–4:** `LISTA_PARA_AUDITORIA` (sin hallazgos abiertos). Solo el
+  propietario aprueba.
+
 ## Fase 6 — Escritorio Flutter (en curso)
 
 - **Estado:** `EN_CURSO` (no lista para auditoría final).

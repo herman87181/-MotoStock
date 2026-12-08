@@ -246,6 +246,7 @@ class _PantallaPosState extends State<PantallaPos> {
       resultado = await widget.state.diarioVentas.confirmar(
         cuerpo: cuerpo,
         versionControl: widget.state.api.controlVersion,
+        generacion: widget.state.api.generacionServidor,
       );
     } catch (error) {
       // No se pudo registrar en el diario local: la venta no se envió.

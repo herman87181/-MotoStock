@@ -17,6 +17,7 @@ class OperacionPush(BaseModel):
     tipo: str = Field(min_length=1, max_length=60)
     secuencia_local: int = Field(ge=1, strict=True)
     version_control: int = Field(ge=0, strict=True)
+    generacion_servidor: uuid.UUID
     fecha_dispositivo: datetime
     contenido: dict[str, Any]
 
@@ -117,9 +118,30 @@ class ConflictosLista(BaseModel):
     siguiente_cursor: str | None
 
 
+AccionResolucion = Literal["VINCULAR_RECIBO", "REGISTRAR_RECONCILIADA", "DECLARAR_NO_OCURRIDA"]
+
+
 class ResolucionEntrada(BaseModel):
+    """ADR-0002. `datos` según la acción:
+
+    - VINCULAR_RECIBO: `{recibo_id}`.
+    - REGISTRAR_RECONCILIADA: `{}` para REGISTRAR_VENTA y ENTRADA (se reejecuta el
+      contenido original); `{contenido}` corregido del mismo tipo para el resto.
+    - DECLARAR_NO_OCURRIDA: `{}`; para REGISTRAR_VENTA y ENTRADA exige
+      `{confirmar_sin_efecto_fisico: true}`.
+    """
+
     model_config = ConfigDict(extra="forbid")
     id_resolucion: uuid.UUID
     motivo: str = Field(min_length=1, max_length=2000)
-    accion: Literal["VINCULAR_RECIBO"]
+    accion: AccionResolucion
     datos: dict[str, Any] = Field(default_factory=dict)
+
+
+class ResolucionRespuesta(BaseModel):
+    id: uuid.UUID
+    estado: str
+    accion: AccionResolucion
+    resolucion_id: uuid.UUID
+    resuelto_en: datetime
+    resultado: dict[str, Any] | None

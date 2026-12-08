@@ -13,6 +13,8 @@ from app.core.operaciones import Contexto, obtener_contexto
 from app.modules.control import service
 from app.modules.control.schemas import (
     ControlActivate,
+    ControlActivateInicial,
+    ControlCancel,
     ControlRelease,
     ControlRequest,
     ControlStatusRespuesta,
@@ -93,6 +95,16 @@ def liberar_transferencia(datos: ControlRelease, contexto: Ctx) -> ControlStatus
 @router.post("/control/activate", response_model=ControlStatusRespuesta)
 def activar_transferencia(datos: ControlActivate, contexto: Ctx) -> ControlStatusRespuesta:
     return ControlStatusRespuesta.model_validate(service.activar_transferencia(contexto, datos))
+
+
+@router.post("/control/activate-inicial", response_model=ControlStatusRespuesta)
+def activar_inicial(datos: ControlActivateInicial, contexto: Ctx) -> ControlStatusRespuesta:
+    return ControlStatusRespuesta.model_validate(service.activar_inicial(contexto, datos))
+
+
+@router.post("/control/cancel", response_model=ControlStatusRespuesta)
+def cancelar_transferencia(datos: ControlCancel, contexto: Ctx) -> ControlStatusRespuesta:
+    return ControlStatusRespuesta.model_validate(service.cancelar_transferencia(contexto, datos))
 
 
 @router.get("/control/transfers/{transferencia_id}", response_model=ControlStatusRespuesta)
