@@ -116,7 +116,21 @@ interface DaoMotoStock {
     suspend fun pagosVenta(ventaId: String): List<PagoVentaEntidad>
 
     /** Solo 30 días de ventas sincronizadas; las locales pendientes se conservan siempre. */
-    @Query("DELETE FROM ventas WHERE fecha < :limite AND origen_local = 0")
+    @Query(
+        "DELETE FROM detalles_venta WHERE venta_id IN (" +
+            "SELECT id FROM ventas WHERE origen_local = 0 AND datetime(fecha) < datetime(:limite))",
+    )
+    suspend fun podarDetallesVenta(limite: String)
+
+    @Query(
+        "DELETE FROM pagos_venta WHERE venta_id IN (" +
+            "SELECT id FROM ventas WHERE origen_local = 0 AND datetime(fecha) < datetime(:limite))",
+    )
+    suspend fun podarPagosVenta(limite: String)
+
+    @Query(
+        "DELETE FROM ventas WHERE origen_local = 0 AND datetime(fecha) < datetime(:limite)",
+    )
     suspend fun podarVentas(limite: String)
 
     // ---------- Conteos ----------

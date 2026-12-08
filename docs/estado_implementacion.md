@@ -591,3 +591,31 @@ duplicar el efecto si la respuesta original se había perdido.
   la misma sesión.
 - La detección de "misma operación" sigue siendo por contenido exacto: el
   usuario debe reintentar con los mismos datos.
+
+## Retención de 30 días en el móvil (AC-30) — 2026-12-08
+
+El bootstrap ya traía 30 días de ventas, pero la poda local tenía dos defectos:
+borraba solo la fila de `ventas` (detalles y pagos quedaban huérfanos para
+siempre) y comparaba `fecha` como texto sin normalizar. Se corrigió en
+`datos/Dao.kt` y `datos/Sincronizador.kt`.
+
+### Cambios
+
+- La poda usa `datetime(fecha) < datetime(:limite)` y borra detalles y pagos de
+  las ventas podadas dentro de la misma transacción. Una fecha no interpretable
+  no se poda (se conserva) y las ventas locales sin confirmar nunca se tocan.
+- Nueva prueba `podaVentasSincronizadasConSusDetallesYPagosSinTocarLasLocales`:
+  una venta sincronizada de 31 días desaparece con sus hijos, una de 10 días se
+  conserva y una local de 40 días permanece.
+
+### Pruebas (reales, 2026-12-08)
+
+| Comando | Resultado |
+|---|---|
+| Android `./gradlew :app:testDebugUnitTest` | 112 pruebas, 0 fallos, 1 omitida (e2e) |
+
+### Limitaciones
+
+- La poda corre tras cada `traerCambios`; si el equipo pasa mucho tiempo sin
+  sincronizar, el historial puede superar los 30 días hasta la siguiente sync.
+  Es preferible a borrar sin conexión.

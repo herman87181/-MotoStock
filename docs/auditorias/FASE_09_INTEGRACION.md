@@ -24,7 +24,7 @@ Ningún estado se basa en simulaciones presentadas como evidencia.
 | `make desktop-e2e` (uvicorn + base `_test`) | 2/2 pasadas, repetido 2 veces |
 | `scripts/carga_local.sh` (10 000 SKU) | ver §3 |
 | `make backend-openapi` | `contracts/openapi.json` sin cambios respecto a la app |
-| `./gradlew :app:testDebugUnitTest` (Android) | 111 pruebas, 0 fallos, 1 omitida (e2e sin `MOTOSTOCK_E2E_URL`) |
+| `./gradlew :app:testDebugUnitTest` (Android) | 112 pruebas, 0 fallos, 1 omitida (e2e sin `MOTOSTOCK_E2E_URL`) |
 | `scripts/android_e2e.sh` (Android contra uvicorn + `_test`) | 1/1 pasada, incluida la vinculación QR y el WebSocket real del lector móvil |
 | `./gradlew :app:lintDebug` / `assembleDebug` | 0 errores, 5 avisos / APK debug generado |
 
@@ -61,7 +61,7 @@ Ningún estado se basa en simulaciones presentadas como evidencia.
 | AC-27 | Cumple (falta dispositivo) | Servidor y PC: pruebas reales con e2e WebSocket. Móvil: `LectorRemotoTest`, `TiempoRealTest` y el E2E real de Android (`TiempoReal` + `LectorRemoto` contra uvicorn: start, ready, barcode, ACK y stop). Falta repetirlo en un teléfono físico. |
 | AC-28 | Pendiente | Ciclo de vida de la app, permisos de cámara, force-stop: requiere dispositivo Android físico. FCM no configurado (recurso remoto). |
 | AC-29 | Parcial | `test_etiquetas_pdf`, `test_comprobante_interno_pdf`. Imprimir y escanear el Code128 impreso, y compartir desde el SO: prueba manual pendiente. |
-| AC-30 | Parcial | `test_exportacion_inventario_xlsx`, `test_excel_no_escribe_formulas_desde_texto`; botón de exportar en escritorio. Historial local de 30 días: §4. |
+| AC-30 | Cumple | `test_exportacion_inventario_xlsx`, `test_excel_no_escribe_formulas_desde_texto`; botón de exportar en escritorio. Historial local: `podaVentasSincronizadasConSusDetallesYPagosSinTocarLasLocales` (30 días, sin ventas locales pendientes) y bootstrap con ventas de 30 días. |
 | AC-31 | Cumple | Auditoría append-only (`test_rol_runtime_sin_delete_y_append_only_sin_update`), runtime sin DDL (`test_rol_runtime_no_puede_crear_tablas`), `test_ac31_logs_sin_secretos`; pantalla Actividad de solo lectura. |
 | AC-32 | Pendiente | Backup semanal y restauración aislada: fase 10 (infraestructura de producción). Existe `restauracion-nueva-generacion` (`test_cli_nueva_generacion_revoca_sesiones`). |
 | AC-33 | Parcial | Línea base local con 10 000 SKU (§3). La latencia de escaneo con red y teléfono especificados no se midió: no se afirma SLA. |

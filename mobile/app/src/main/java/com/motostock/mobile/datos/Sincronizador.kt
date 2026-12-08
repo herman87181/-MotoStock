@@ -571,7 +571,13 @@ class Sincronizador(
 
     private suspend fun podarVentas() {
         val limite = reloj().minus(30, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS).toString()
-        db.withTransaction { dao.podarVentas(limite) }
+        db.withTransaction {
+            // Los hijos primero: sin claves foráneas en Room, borrar solo la venta dejaría
+            // detalles y pagos huérfanos para siempre (AC-30, historial de 30 días).
+            dao.podarDetallesVenta(limite)
+            dao.podarPagosVenta(limite)
+            dao.podarVentas(limite)
+        }
     }
 
     // ------------------------------------------------------------------ época anterior (ADR-0003 C)

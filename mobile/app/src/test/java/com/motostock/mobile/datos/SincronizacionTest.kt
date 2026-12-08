@@ -13,6 +13,7 @@ import kotlinx.serialization.json.jsonObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -20,6 +21,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.time.Instant
+import java.time.temporal.ChronoUnit
 
 /**
  * Room real (SQLite en memoria vía Robolectric) + servidor falso: cola, proyección
@@ -441,5 +444,45 @@ class SincronizacionTest {
         val c = dao.estado()!!
         dao.guardarEstado(c.conControl(c.control().copy(estado = EstadoLocal.SIN_PERMISO)))
         assertEquals("SIN_AUTORIDAD", assertThrows(OperacionRechazada::class.java) { runBlocking { repo.editarProducto(p1, RepositorioLocal.CambiosProducto(nombre = "x")) } }.codigo)
+    }
+
+    /** AC-30: se conservan 30 días de ventas sincronizadas; las pendientes locales nunca se podan. */
+    @Test
+    fun podaVentasSincronizadasConSusDetallesYPagosSinTocarLasLocales() = runBlocking<Unit> {
+        conAutoridad()
+        val ahora = Instant.now().truncatedTo(ChronoUnit.SECONDS)
+
+        suspend fun sembrar(id: String, fecha: Instant, origenLocal: Boolean) {
+            dao.guardarVenta(
+                VentaEntidad(
+                    id = id,
+                    codigoVenta = "V-$id",
+                    fecha = fecha.toString(),
+                    estado = "CONFIRMADA",
+                    subtotalCentimos = 100,
+                    descuentoCentimos = 0,
+                    totalCentimos = 100,
+                    nombreNegocio = "Demo",
+                    origenLocal = origenLocal,
+                ),
+            )
+            dao.guardarDetallesVenta(listOf(DetalleVentaEntidad("d-$id", id, p1, "Foco", "C1", 1, 100, 100, 0, 100)))
+            dao.guardarPagosVenta(listOf(PagoVentaEntidad("g-$id", id, "EFECTIVO", 100, 100, 0)))
+        }
+
+        sembrar("vieja", ahora.minus(31, ChronoUnit.DAYS), origenLocal = false)
+        sembrar("reciente", ahora.minus(10, ChronoUnit.DAYS), origenLocal = false)
+        sembrar("local", ahora.minus(40, ChronoUnit.DAYS), origenLocal = true)
+
+        sync.traerCambios() // dispara la poda
+
+        assertNull(dao.venta("vieja"))
+        assertTrue(dao.detallesVenta("vieja").isEmpty())
+        assertTrue(dao.pagosVenta("vieja").isEmpty())
+        assertNotNull(dao.venta("reciente"))
+        assertEquals(1, dao.detallesVenta("reciente").size)
+        assertEquals(1, dao.pagosVenta("reciente").size)
+        // Una venta local antigua aún sin confirmar se conserva.
+        assertNotNull(dao.venta("local"))
     }
 }
