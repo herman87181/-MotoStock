@@ -434,7 +434,7 @@ Estado al cerrar la sesión de Claude Code. Todo está commiteado en local; no s
    (ver la sección «Vinculación QR PC ↔ móvil» al final de este documento).
 1. Probar en un dispositivo Android real: cámara, Keystore, PDF compartido, notificaciones, vibración y lector remoto con la PC.
 2. Windows: build, instalación limpia y smoke. Los tokens del escritorio se guardan sin cifrar en Windows (F9-10).
-3. Hacer el E2E del WebSocket móvil contra el backend real (hoy solo hay pruebas con un servidor simulado).
+3. ~~Hacer el E2E del WebSocket móvil contra el backend real (hoy solo hay pruebas con un servidor simulado).~~ **Resuelto el 2026-12-08**: ver «WebSocket móvil contra el backend real» al final.
 4. UI de conteo: avisar si el stock cambió desde que se inició el conteo (F9-11, decisión H-22).
 5. Riesgos abiertos de Android, listados al final de `mobile/INFORME_FASE_5.md`: espera del PIN con reloj de pared, orden de las operaciones reselladas, ediciones optimistas pisadas por un snapshot.
 6. Fase 10 (despliegue en Render/Supabase, backups, AC-32): **solo con autorización explícita del propietario**.
@@ -492,3 +492,34 @@ del E2E real de Android.
 - Build e instalación en Windows siguen pendientes (requieren runner Windows).
 - La pantalla móvil asume que el backend rechaza a un dispositivo que no sea
   `MOBILE` (`SOLO_MOVIL`); el cliente no guarda el tipo de dispositivo localmente.
+
+## WebSocket móvil contra el backend real (AC-27) — 2026-12-08
+
+Cierra el pendiente 3 de la sección «Fases 5, 5b y 9»: el WebSocket del móvil
+solo estaba probado con un servidor simulado.
+
+### Cambios
+
+- `scripts/android_e2e.sh` ejecuta ahora, dentro del mismo E2E real sobre
+  `motostock_test`, el cliente `TiempoReal` + `LectorRemoto` del móvil contra
+  uvicorn. El otro extremo se representa con `SocketCrudo` (solo test): abre el
+  WebSocket con Bearer, espera el alta del móvil por `device.connected`, envía
+  `scanner.start`, recibe la lectura y contesta `scanner.ack`, y verifica
+  `scanner.stopped`.
+- El móvil recorre el flujo completo: `scanner.start` → `scanner.ready` →
+  lectura con ID estable (`scanner.barcode`) → ACK `ACEPTADO` → estado
+  `CONFIRMADA` → `scanner.stop`. No se simula ningún éxito: todos los pasos
+  cruzan el servidor real.
+
+### Pruebas (reales)
+
+| Comando | Resultado |
+|---|---|
+| `scripts/android_e2e.sh` | 1/1 en ~8 s, 0 fallos; incluye vinculación QR y WebSocket móvil real |
+| Android `./gradlew :app:testDebugUnitTest` | 109 pruebas, 0 fallos, 1 omitida (el E2E sin variables) |
+
+### Limitaciones
+
+- El E2E no fuerza caídas de red ni reconexiones: esas rutas siguen cubiertas por
+  `TiempoRealTest`/`LectorRemotoTest` con MockWebServer y por el e2e de escritorio.
+- No se ejecutó en un teléfono físico; el entorno no tiene dispositivo Android.

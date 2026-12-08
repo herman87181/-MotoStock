@@ -25,7 +25,7 @@ Ningún estado se basa en simulaciones presentadas como evidencia.
 | `scripts/carga_local.sh` (10 000 SKU) | ver §3 |
 | `make backend-openapi` | `contracts/openapi.json` sin cambios respecto a la app |
 | `./gradlew :app:testDebugUnitTest` (Android) | 109 pruebas, 0 fallos, 1 omitida (e2e sin `MOTOSTOCK_E2E_URL`) |
-| `scripts/android_e2e.sh` (Android contra uvicorn + `_test`) | 1/1 pasada, incluida la vinculación QR PC → móvil |
+| `scripts/android_e2e.sh` (Android contra uvicorn + `_test`) | 1/1 pasada, incluida la vinculación QR y el WebSocket real del lector móvil |
 | `./gradlew :app:lintDebug` / `assembleDebug` | 0 errores, 5 avisos / APK debug generado |
 
 ## 2. Matriz de aceptación
@@ -58,7 +58,7 @@ Ningún estado se basa en simulaciones presentadas como evidencia.
 | AC-24 | Cumple (servidor) | `test_transferencia_completa_ida_y_vuelta`, `test_pc_cancela_transferencia_preparando_destino`, `test_generacion_distinta_con_misma_epoca_se_rechaza`. |
 | AC-25 | Cumple (servidor) | `test_movil_sin_autoridad_no_escribe`, `test_push_movil_sin_activar_no_consume_secuencia`; la PC no tiene camino para quitar el permiso offline (solo CLI con `--confirmar`). |
 | AC-26 | Cumple (falta cámara en físico) | Backend: `test_ac26_qr_un_solo_uso_y_vencido`, `test_confirmacion_simultanea_del_mismo_codigo_de_vinculo`. Escritorio dibuja el QR y permite revocar el vínculo; móvil lo escanea o lo escribe y llama a `/confirmar`. E2E real de Android: token inválido, PC genera token, móvil confirma y la reutilización se rechaza. La lectura con cámara en teléfono físico queda pendiente. |
-| AC-27 | Parcial | Servidor y PC: pruebas reales con e2e WebSocket. Móvil: `LectorRemotoTest` y `TiempoRealTest` con servidor simulado; falta contra el backend real y en dispositivo. |
+| AC-27 | Cumple (falta dispositivo) | Servidor y PC: pruebas reales con e2e WebSocket. Móvil: `LectorRemotoTest`, `TiempoRealTest` y el E2E real de Android (`TiempoReal` + `LectorRemoto` contra uvicorn: start, ready, barcode, ACK y stop). Falta repetirlo en un teléfono físico. |
 | AC-28 | Pendiente | Ciclo de vida de la app, permisos de cámara, force-stop: requiere dispositivo Android físico. FCM no configurado (recurso remoto). |
 | AC-29 | Parcial | `test_etiquetas_pdf`, `test_comprobante_interno_pdf`. Imprimir y escanear el Code128 impreso, y compartir desde el SO: prueba manual pendiente. |
 | AC-30 | Parcial | `test_exportacion_inventario_xlsx`, `test_excel_no_escribe_formulas_desde_texto`; botón de exportar en escritorio. Historial local de 30 días: §4. |
