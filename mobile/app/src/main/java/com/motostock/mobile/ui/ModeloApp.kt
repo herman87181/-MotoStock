@@ -33,6 +33,8 @@ import com.motostock.mobile.red.CambioPasswordEntrada
 import com.motostock.mobile.red.ConflictoItem
 import com.motostock.mobile.red.DispositivoItem
 import com.motostock.mobile.red.ReporteVentasDiarias
+import com.motostock.mobile.red.VinculacionRespuesta
+import com.motostock.mobile.red.mensajeVinculacion
 import com.motostock.mobile.seguridad.PinLocal
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -263,6 +265,53 @@ class ModeloApp(app: Application) : AndroidViewModel(app) {
     fun cancelarTransferencia(motivo: String) = ejecutar { sync.cancelarTransferencia(motivo); mensaje = "Transferencia cancelada." }
 
     fun cargarDispositivos() = ejecutar { dispositivos = contenedor.api.dispositivos() }
+
+    // ---------------- vinculación PC ↔ móvil (AC-26)
+    var vinculacion by mutableStateOf<VinculacionRespuesta?>(null)
+        private set
+    var errorVinculacion by mutableStateOf<String?>(null)
+        private set
+    var confirmandoVinculacion by mutableStateOf(false)
+        private set
+
+    /** Vínculo activo, si ya existe (por ejemplo, tras reiniciar la app). */
+    fun cargarVinculacion() {
+        viewModelScope.launch {
+            try {
+                vinculacion = contenedor.api.vinculacionActual()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // La consulta es informativa: no debe romper la pantalla ni mostrar un falso error.
+            }
+        }
+    }
+
+    /** Confirma el token de un solo uso generado en la PC. No se muestra éxito sin respuesta del servidor. */
+    fun confirmarVinculacion(token: String) {        val limpio = token.trim()
+        if (limpio.length !in 20..256 || limpio.any { it.isWhitespace() }) {
+            errorVinculacion = "El código no parece válido. Copia el código completo que muestra la PC."
+            return
+        }
+        if (confirmandoVinculacion) return
+        confirmandoVinculacion = true
+        errorVinculacion = null
+        viewModelScope.launch {
+            try {
+                vinculacion = contenedor.api.confirmarVinculacion(limpio)
+                mensaje = "Vinculación confirmada. Ya puedes usar el lector remoto."
+                contenedor.conectarTiempoReal()
+            } catch (e: ApiError) {
+                errorVinculacion = mensajeVinculacion(e)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                errorVinculacion = "No se pudo completar la vinculación: ${e.javaClass.simpleName}."
+            } finally {
+                confirmandoVinculacion = false
+            }
+        }
+    }
 
     fun cargarReporte() = ejecutar { reporte = contenedor.api.reporteDiario(null) }
 

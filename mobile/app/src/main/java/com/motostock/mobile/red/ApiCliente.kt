@@ -65,6 +65,9 @@ interface ApiMotoStock {
     suspend fun cancelar(entrada: ControlCancel): ControlRespuesta
     suspend fun solicitar(entrada: ControlRequest): ControlRespuesta
     suspend fun dispositivos(): List<DispositivoItem>
+    suspend fun crearTokenVinculacion(): TokenVinculacionRespuesta
+    suspend fun confirmarVinculacion(token: String): VinculacionRespuesta
+    suspend fun vinculacionActual(): VinculacionRespuesta?
     suspend fun reporteDiario(fecha: String?): ReporteVentasDiarias
     suspend fun listarDevoluciones(ventaId: String): DevolucionesLista
     suspend fun registrarDevolucion(ventaId: String, entrada: DevolucionAlta, cabeceras: CabecerasMutacion): DevolucionRespuesta
@@ -140,6 +143,27 @@ class ApiCliente(
 
     override suspend fun dispositivos(): List<DispositivoItem> =
         obtener("dispositivos", ListSerializer(DispositivoItem.serializer()))
+
+    override suspend fun crearTokenVinculacion(): TokenVinculacionRespuesta =
+        llamar(
+            "POST",
+            "dispositivos/vinculaciones/token",
+            JsonObject(emptyMap()),
+            JsonObject.serializer(),
+            TokenVinculacionRespuesta.serializer(),
+        )
+
+    override suspend fun confirmarVinculacion(token: String): VinculacionRespuesta =
+        llamar(
+            "POST",
+            "dispositivos/vinculaciones/confirmar",
+            VinculacionConfirmarEntrada(token.trim()),
+            VinculacionConfirmarEntrada.serializer(),
+            VinculacionRespuesta.serializer(),
+        )
+
+    override suspend fun vinculacionActual(): VinculacionRespuesta? =
+        obtener("dispositivos/vinculaciones", VinculacionOpcional.serializer()).vinculacion
 
     override suspend fun reporteDiario(fecha: String?): ReporteVentasDiarias =
         obtener("reportes/ventas-diarias", ReporteVentasDiarias.serializer(), fecha?.let { mapOf("fecha" to it) } ?: emptyMap())

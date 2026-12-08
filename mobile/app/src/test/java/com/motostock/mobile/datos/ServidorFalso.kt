@@ -34,9 +34,11 @@ import com.motostock.mobile.red.ResolucionRespuesta
 import com.motostock.mobile.red.ResultadoOperacion
 import com.motostock.mobile.red.SesionRespuesta
 import com.motostock.mobile.red.TransferenciaInfo
+import com.motostock.mobile.red.TokenVinculacionRespuesta
 import com.motostock.mobile.red.UsuarioRespuesta
 import com.motostock.mobile.red.VentaAlta
 import com.motostock.mobile.red.VentaRespuesta
+import com.motostock.mobile.red.VinculacionRespuesta
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 
@@ -313,6 +315,25 @@ class ServidorFalso(val movilId: String = "movil-1", val pcId: String = "pc-1") 
     }
 
     override suspend fun dispositivos() = listOf(DispositivoItem(pcId, "Caja", "DESKTOP", true, null, "EN_LINEA"))
+    private val tokensVinculacion = mutableSetOf<String>()
+    private var vinculoActivo: VinculacionRespuesta? = null
+
+    override suspend fun crearTokenVinculacion(): TokenVinculacionRespuesta {
+        val token = "t".repeat(64)
+        tokensVinculacion += token
+        return TokenVinculacionRespuesta("token-1", token, "2026-12-08T12:05:00Z")
+    }
+
+    override suspend fun confirmarVinculacion(token: String): VinculacionRespuesta {
+        if (!tokensVinculacion.remove(token)) {
+            throw ApiError(409, "TOKEN_VINCULACION_INVALIDO", "Token inválido o vencido.")
+        }
+        val vinculo = VinculacionRespuesta("vinculo-1", movilId, pcId, "2026-12-08T12:00:00Z", null)
+        vinculoActivo = vinculo
+        return vinculo
+    }
+
+    override suspend fun vinculacionActual(): VinculacionRespuesta? = vinculoActivo
     override suspend fun reporteDiario(fecha: String?): ReporteVentasDiarias = error("no usado")
 
     /** La PC tiene la autoridad (para probar PC→móvil). */

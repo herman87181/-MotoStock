@@ -552,6 +552,13 @@ class Servicio {
     return datos == null ? null : Vinculacion.desde(datos);
   }
 
+  Future<void> revocarVinculacion(String id, String motivo) async {
+    await api.post(
+      '/dispositivos/vinculaciones/$id/revocar',
+      body: {'motivo': motivo},
+    );
+  }
+
   Future<ControlInfo> controlStatus() async =>
       ControlInfo.desde(await api.get('/control/status'));
 

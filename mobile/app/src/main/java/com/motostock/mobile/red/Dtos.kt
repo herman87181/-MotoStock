@@ -56,6 +56,29 @@ data class DispositivoRespuesta(
     val contador_venta: Long,
 )
 
+// ---------- Vinculación PC ↔ móvil (AC-26) ----------
+@Serializable
+data class TokenVinculacionRespuesta(
+    val id_token: String,
+    val token: String,
+    val expiracion: String,
+)
+
+@Serializable
+data class VinculacionConfirmarEntrada(val token: String)
+
+@Serializable
+data class VinculacionRespuesta(
+    val id: String,
+    val movil_id: String,
+    val desktop_id: String,
+    val fecha: String,
+    val revocado_en: String? = null,
+)
+
+@Serializable
+data class VinculacionOpcional(val vinculacion: VinculacionRespuesta? = null)
+
 @Serializable
 data class TransferenciaInfo(
     val transferencia_id: String,

@@ -83,6 +83,10 @@ class ContratoDtosTest {
         DispositivoItem.serializer() to "DispositivoItem",
         MetodoReporte.serializer() to "MetodoReporte",
         ReporteVentasDiarias.serializer() to "ReporteVentasDiarias",
+        TokenVinculacionRespuesta.serializer() to "TokenVinculacionRespuesta",
+        VinculacionConfirmarEntrada.serializer() to "VinculacionConfirmar",
+        VinculacionRespuesta.serializer() to "VinculacionRespuesta",
+        VinculacionOpcional.serializer() to "VinculacionOpcional",
     )
 
     @Test

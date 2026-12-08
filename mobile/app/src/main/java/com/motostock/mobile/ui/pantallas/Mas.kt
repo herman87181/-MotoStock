@@ -54,6 +54,7 @@ fun PantallaMas(modelo: ModeloApp, ir: (String) -> Unit) {
         listOf(
             "inventario" to "Inventario: ingresos y conteos",
             "control" to "Dispositivos y control",
+            "vincular" to "Vincular con PC (QR)",
             "sync" to "Sincronización y conflictos",
             "etiquetas" to "Etiquetas PDF con código de barras",
             "reporte" to "Resumen de ventas del día",

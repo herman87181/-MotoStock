@@ -229,7 +229,7 @@ terminar todo sin nuevas consultas; detalle en §12 del informe):
 - Nuevas pantallas: `inventario_screen.dart` (stock, filtros bajo/agotado,
   kardex, entrada/salida/ajuste con validación y solo con autoridad),
   `control_screen.dart` (autoridad, dispositivos, solicitar/activar/transferir,
-  código de vinculación de un solo uso; QR queda para fase 7),
+  código de vinculación de un solo uso; el QR se añadió después al cerrar AC-26),
   `configuracion_screen.dart` (nombre del negocio con versión, cambio de
   contraseña con las reglas del servidor y cierre de sesión local posterior).
 - **Diario de confirmación de ventas** (`desktop/lib/state/diario_ventas.dart`).
@@ -430,21 +430,8 @@ Estado al cerrar la sesión de Claude Code. Todo está commiteado en local; no s
 
 ### Pendientes para quien continúe (OpenCode)
 
-0. **Vinculación QR PC ↔ móvil (AC-26, prioridad alta).** El backend está completo y probado
-   (`/dispositivos/vinculaciones/token`, `/confirmar`, `/revocar`; un solo uso, vence a los 5 min).
-   Faltan las interfaces, y sin ellas el escáner remoto no se puede usar de punta a punta:
-   - Escritorio (`desktop/lib/screens/control_screen.dart`, widget del código ~l.480): hoy muestra
-     el código como texto con un botón de copiar. Falta dibujarlo como QR. Agregar una librería QR
-     con la versión verificada en pub.dev y fijada en `pubspec.lock`.
-   - Móvil: no existe la vinculación. Agregar en Más una pantalla «Vincular con PC» que lea el QR
-     con la cámara (activar `Barcode.FORMAT_QR_CODE` solo en esa pantalla, sin mezclarlo con el
-     escaneo de productos en `escaner/VistaEscaner.kt`) o permita escribir el código a mano, y
-     que llame a `POST /dispositivos/vinculaciones/confirmar`. Agregar el método en
-     `red/ApiCliente.kt` con su DTO, comprobado contra `contracts/openapi.json` en
-     `ContratoDtosTest`. Mostrar los errores `TOKEN_VINCULACION_INVALIDO` y
-     `VINCULACION_EXISTENTE` en español.
-   - Pruebas: confirmar contra MockWebServer en Android, y en el E2E real
-     (`scripts/android_e2e.sh`) que la PC genere el token y el móvil lo confirme.
+0. ~~**Vinculación QR PC ↔ móvil (AC-26, prioridad alta).**~~ **Resuelto el 2026-12-08**
+   (ver la sección «Vinculación QR PC ↔ móvil» al final de este documento).
 1. Probar en un dispositivo Android real: cámara, Keystore, PDF compartido, notificaciones, vibración y lector remoto con la PC.
 2. Windows: build, instalación limpia y smoke. Los tokens del escritorio se guardan sin cifrar en Windows (F9-10).
 3. Hacer el E2E del WebSocket móvil contra el backend real (hoy solo hay pruebas con un servidor simulado).
@@ -455,3 +442,53 @@ Estado al cerrar la sesión de Claude Code. Todo está commiteado en local; no s
 Reglas prácticas:
 - El backend, los e2e de escritorio y Android, y la prueba de carga comparten la base `motostock_test`: no ejecutarlos a la vez.
 - `flutter` no está en el PATH: usar `~/.local/share/flutter/bin/flutter`.
+
+## Vinculación QR PC ↔ móvil (AC-26, F9-12) — 2026-12-08
+
+Cierra el pendiente 0 de la sección anterior. El backend ya estaba probado; faltaban
+las dos interfaces y su prueba de punta a punta.
+
+### Cambios
+
+- **Escritorio.** `qr_flutter 4.1.0` (fijado en `desktop/pubspec.lock`, con su
+  dependencia `qr 3.0.3`) dibuja el token de un solo uso como QR en «Control».
+  Se conserva el código en texto y el botón de copiar como respaldo. Nuevo botón
+  «Revocar vínculo» con motivo, que llama a
+  `POST /dispositivos/vinculaciones/{id}/revocar` y recarga el estado real.
+- **Móvil.** Nueva pantalla «Vincular con PC (QR)» en Más. Acepta el token pegado
+  o escaneado con la cámara; el lector de esta pantalla es propio
+  (`escaner/LectorQr.kt`) y solo habilita `Barcode.FORMAT_QR_CODE`, sin tocar el
+  escáner de productos de `escaner/VistaEscaner.kt`. El token se valida localmente
+  (20–256 caracteres, sin espacios) antes de llamar.
+- **Contrato.** `ApiCliente.confirmarVinculacion` y `crearTokenVinculacion` con
+  `VinculacionConfirmarEntrada`, `VinculacionRespuesta` y
+  `TokenVinculacionRespuesta`, comprobados contra `contracts/openapi.json`.
+- **Errores en español.** `red/MensajesVinculacion.kt` traduce
+  `TOKEN_VINCULACION_INVALIDO`, `VINCULACION_EXISTENTE`, `DESKTOP_INVALIDO`,
+  `SOLO_MOVIL`, `SIN_CONEXION` y `DEMASIADOS_INTENTOS`; un fallo de red nunca se
+  presenta como vinculación exitosa.
+
+### Pruebas (reales, 2026-12-08)
+
+| Comando | Resultado |
+|---|---|
+| `make backend-test-integration` | 172 pasadas, 0 fallidas (sin cambios de backend) |
+| `make check` (ruff, mypy, pytest no integración, escritorio) | sin hallazgos |
+| Escritorio `flutter analyze` / `flutter test` | limpio / 39 pasadas, 2 omitidas |
+| Escritorio `flutter build linux --debug` | compila el bundle con `qr_flutter` |
+| Android `./gradlew :app:testDebugUnitTest` | 109 pruebas, 0 fallos, 1 omitida (e2e) |
+| Android contra backend real `scripts/android_e2e.sh` | 1/1: token inválido, PC genera token, móvil confirma, `vinculacionActual` lo devuelve y el token reutilizado se rechaza |
+
+Pruebas nuevas: `ApiClienteTest` (ruta y cuerpo de `/confirmar`, creación de token),
+`ContratoDtosTest` (DTOs frente al OpenAPI), `LectorQrTest` (forma del token),
+`MensajesVinculacionTest` (mensajes en español) y los pasos de vinculación dentro
+del E2E real de Android.
+
+### Limitaciones
+
+- La lectura del QR con cámara no se probó en un teléfono físico: el entorno no
+  tiene dispositivo. Se verifican compilación, lógica de validación y el flujo
+  real de red.
+- Build e instalación en Windows siguen pendientes (requieren runner Windows).
+- La pantalla móvil asume que el backend rechaza a un dispositivo que no sea
+  `MOBILE` (`SOLO_MOVIL`); el cliente no guarda el tipo de dispositivo localmente.

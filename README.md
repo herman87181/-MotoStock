@@ -44,24 +44,28 @@ La especificación sirve para arrancar, no certifica que el software cumpla las 
 
 Esta sección registra el avance real y no modifica la especificación anterior.
 
-- **Fase actual:** 0 — `LISTA_PARA_AUDITORIA`. Detalle en
+- **Fase actual:** fases 0–9 implementadas y verificadas en local; fase 10
+  (despliegue y backups) solo con autorización explícita. Detalle en
   [`docs/estado_implementacion.md`](docs/estado_implementacion.md).
 - **Versiones fijadas:** [`docs/decisiones/ADR-0001-versiones-fase-0.md`](docs/decisiones/ADR-0001-versiones-fase-0.md).
 - **Requisitos locales:** Python 3.13 vía `uv`, Docker + Compose, JDK 17,
-  Android SDK; Flutter para escritorio (toolchain C++ pendiente de autorización).
+  Android SDK y Flutter 3.50.2 para escritorio.
 - **Comandos iniciales:**
   ```bash
   cp .env.example .env          # ajustar solo para desarrollo local
   make db-up                    # PostgreSQL 17 en 127.0.0.1:5432
   make backend-install          # uv sync --frozen
-  make backend-migrate          # Alembic (sin revisiones todavía)
+  make backend-migrate          # Alembic
   make backend-dev              # API en 127.0.0.1:8000
-  make backend-test-integration # pytest contra PostgreSQL real
+  make backend-test-integration # pytest contra PostgreSQL real de pruebas
   make check                    # ruff, mypy, pytest unitario, flutter analyze/test
   ```
-- **Estado verificado:** backend con 3 pruebas pasadas (1 de integración con
-  PostgreSQL 17), Flutter con `analyze` limpio y 1 prueba, APK Android debug
-  compilado, imagen Docker saludable y `contracts/openapi.json` exportado.
-- **Pendiente:** build Linux de Flutter (faltan clang/cmake/ninja/gtk3-devel),
-  build Windows (runner nativo), prueba en dispositivo Android físico y
-  migraciones de negocio (fase 1).
+- **Estado verificado (2026-12-08):** backend con 172 pruebas reales sobre
+  PostgreSQL 17 `motostock_test`; escritorio con `flutter analyze` limpio,
+  39 pruebas pasadas (2 e2e omitidas sin variables) y build Linux debug;
+  Android con 109 pruebas JVM y el E2E real contra el backend, incluida la
+  vinculación QR PC ↔ móvil; `contracts/openapi.json` con 64 rutas y 72
+  operaciones.
+- **Pendiente:** prueba en dispositivo Android físico (cámara, Keystore, PDF
+  compartido, notificaciones y lector remoto), build/instalación en Windows,
+  almacenamiento cifrado de tokens en Windows y fase 10 (despliegue, backups).

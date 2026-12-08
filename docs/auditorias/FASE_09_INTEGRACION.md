@@ -24,8 +24,8 @@ Ningún estado se basa en simulaciones presentadas como evidencia.
 | `make desktop-e2e` (uvicorn + base `_test`) | 2/2 pasadas, repetido 2 veces |
 | `scripts/carga_local.sh` (10 000 SKU) | ver §3 |
 | `make backend-openapi` | `contracts/openapi.json` sin cambios respecto a la app |
-| `./gradlew :app:testDebugUnitTest` (Android) | 100 pruebas, 0 fallos, 1 omitida (e2e sin `MOTOSTOCK_E2E_URL`) |
-| `scripts/android_e2e.sh` (Android contra uvicorn + `_test`) | 1/1 pasada (informe del implementador; no repetida por el auditor) |
+| `./gradlew :app:testDebugUnitTest` (Android) | 109 pruebas, 0 fallos, 1 omitida (e2e sin `MOTOSTOCK_E2E_URL`) |
+| `scripts/android_e2e.sh` (Android contra uvicorn + `_test`) | 1/1 pasada, incluida la vinculación QR PC → móvil |
 | `./gradlew :app:lintDebug` / `assembleDebug` | 0 errores, 5 avisos / APK debug generado |
 
 ## 2. Matriz de aceptación
@@ -57,7 +57,7 @@ Ningún estado se basa en simulaciones presentadas como evidencia.
 | AC-23 | Cumple (servidor) | `test_drenaje_movil_a_pc_con_release_verificado`, `test_no_se_puede_liberar_con_pendientes`, `test_release_movil_con_conflicto_abierto_se_rechaza`, `test_venta_y_transferencia_simultaneas_respetan_el_fencing`. |
 | AC-24 | Cumple (servidor) | `test_transferencia_completa_ida_y_vuelta`, `test_pc_cancela_transferencia_preparando_destino`, `test_generacion_distinta_con_misma_epoca_se_rechaza`. |
 | AC-25 | Cumple (servidor) | `test_movil_sin_autoridad_no_escribe`, `test_push_movil_sin_activar_no_consume_secuencia`; la PC no tiene camino para quitar el permiso offline (solo CLI con `--confirmar`). |
-| AC-26 | Parcial | Backend: `test_ac26_qr_un_solo_uso_y_vencido`, `test_confirmacion_simultanea_del_mismo_codigo_de_vinculo`. Escritorio muestra el código solo como texto, sin QR. El móvil no tiene pantalla de vinculación ni llama a `/confirmar` (F9-12). |
+| AC-26 | Cumple (falta cámara en físico) | Backend: `test_ac26_qr_un_solo_uso_y_vencido`, `test_confirmacion_simultanea_del_mismo_codigo_de_vinculo`. Escritorio dibuja el QR y permite revocar el vínculo; móvil lo escanea o lo escribe y llama a `/confirmar`. E2E real de Android: token inválido, PC genera token, móvil confirma y la reutilización se rechaza. La lectura con cámara en teléfono físico queda pendiente. |
 | AC-27 | Parcial | Servidor y PC: pruebas reales con e2e WebSocket. Móvil: `LectorRemotoTest` y `TiempoRealTest` con servidor simulado; falta contra el backend real y en dispositivo. |
 | AC-28 | Pendiente | Ciclo de vida de la app, permisos de cámara, force-stop: requiere dispositivo Android físico. FCM no configurado (recurso remoto). |
 | AC-29 | Parcial | `test_etiquetas_pdf`, `test_comprobante_interno_pdf`. Imprimir y escanear el Code128 impreso, y compartir desde el SO: prueba manual pendiente. |
@@ -114,7 +114,7 @@ bloqueado por contrato (el servidor asigna el código).
 | F9-09 | P3 | El hub no cerraba el socket si fallaba el aviso; el escritorio reconectaba tras 4000; Dart truncaba decimales. | Corregidos. |
 | F9-10 | P2 | Tokens del escritorio sin cifrar en Windows. | Pendiente: necesita dependencia de almacenamiento seguro y prueba en Windows. |
 | F9-11 | Decisión | La base del conteo se toma al registrar la cuenta (H-22). Una cuenta tecleada después de una venta posterior al conteo físico infla el stock. | Se mantiene la decisión H-22; conviene un aviso en la UI. |
-| F9-12 | P2 | Vinculación QR sin interfaz completa: escritorio sin QR dibujado y móvil sin pantalla de vinculación. El escáner remoto no se puede usar de punta a punta. Se había marcado AC-26 como Cumple mirando solo el backend. | Pendiente (punto 0 de `docs/estado_implementacion.md`). |
+| F9-12 | P2 | Vinculación QR sin interfaz completa: escritorio sin QR dibujado y móvil sin pantalla de vinculación. El escáner remoto no se puede usar de punta a punta. Se había marcado AC-26 como Cumple mirando solo el backend. | Corregido: QR y revocación en escritorio, pantalla «Vincular con PC» en móvil y pasos de vinculación en el E2E real de Android. La cámara en teléfono físico sigue pendiente. |
 
 ## 6. Pendientes para cerrar el MVP
 

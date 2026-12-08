@@ -29,6 +29,7 @@ Flutter, Gradle, clang, cmake ni ninja instalados al inicio.
 | Pydantic / settings | 2.14.4 / 2.16.4 | PyPI; resuelto en `uv.lock` |
 | PostgreSQL local | 17.12 en `postgres:17-alpine` | Imagen Docker local; Supabase documenta PostgreSQL 17 en su plataforma |
 | Flutter / Dart | 3.50.2 / 3.14.2 stable | JSON oficial de releases Flutter, publicado 2026-12-05 |
+| qr_flutter / qr (escritorio) | 4.1.0 / 3.0.3 | pub.dev `qr_flutter` 4.1.0 (SDK >=2.19.6 <4.0.0, Flutter >=3.7.0); fijado en `desktop/pubspec.lock` |
 | Android Gradle Plugin | 9.5.3 | Google Maven; notas oficiales AGP 9.5 |
 | Gradle | 9.6.0 (wrapper) | Requisito mínimo de AGP 9.5; wrapper generado y fijado |
 | JDK para Gradle | 17 (Temurin 17.0.21) | AGP 9.5 exige JDK 17 mínimo |
@@ -76,6 +77,7 @@ Flutter, Gradle, clang, cmake ni ninja instalados al inicio.
 ## Referencias consultadas
 
 - Flutter releases: <https://storage.googleapis.com/flutter_infra_release/releases/releases_linux.json>
+- qr_flutter: <https://pub.dev/packages/qr_flutter> (4.1.0, publicado con soporte Dart 3)
 - Flutter desktop Linux: <https://docs.flutter.dev/platform-integration/desktop>
 - AGP 9.5: <https://developer.android.com/build/releases/past-releases/agp-9-5-0-release-notes>
 - Kotlin integrado AGP: <https://developer.android.com/build/migrate-to-built-in-kotlin>

@@ -116,4 +116,35 @@ class ApiClienteTest {
         assertEquals("7", req.url.queryParameter("cursor"))
         assertEquals("25", req.url.queryParameter("limite_grupos"))
     }
+
+    @Test
+    fun vinculacionCreaTokenYConfirmaConElCuerpoDelContrato() = runBlocking<Unit> {
+        tokens.guardar("a", "r")
+        servidor.enqueue(
+            respuesta(200, """{"id_token":"t","token":"token-de-prueba-con-40-caracteres-abcdefgh","expiracion":"2026-12-08T12:05:00Z"}"""),
+        )
+        servidor.enqueue(
+            respuesta(201, """{"id":"v","movil_id":"m","desktop_id":"p","fecha":"2026-12-08T12:00:00Z","revocado_en":null}"""),
+        )
+        val token = api.crearTokenVinculacion()
+        assertEquals("token-de-prueba-con-40-caracteres-abcdefgh", token.token)
+        val vinculacion = api.confirmarVinculacion("  token-de-prueba-con-40-caracteres-abcdefgh  ")
+        assertEquals("p", vinculacion.desktop_id)
+        assertEquals("Bearer a", servidor.takeRequest().headers["Authorization"])
+        val confirmar = servidor.takeRequest()
+        assertEquals("/api/v1/dispositivos/vinculaciones/confirmar", confirmar.url.encodedPath)
+        assertTrue(confirmar.body!!.utf8().contains("\"token\":\"token-de-prueba-con-40-caracteres-abcdefgh\""))
+    }
+
+    @Test
+    fun vinculacionActualAceptaNuloYObjeto() = runBlocking<Unit> {
+        tokens.guardar("a", "r")
+        servidor.enqueue(respuesta(200, """{"vinculacion":null}"""))
+        assertNull(api.vinculacionActual())
+        servidor.enqueue(
+            respuesta(200, """{"vinculacion":{"id":"v","movil_id":"m","desktop_id":"p","fecha":"2026-12-08T12:00:00Z","revocado_en":null}}"""),
+        )
+        assertEquals("p", api.vinculacionActual()?.desktop_id)
+        assertEquals("/api/v1/dispositivos/vinculaciones", servidor.takeRequest().url.encodedPath)
+    }
 }

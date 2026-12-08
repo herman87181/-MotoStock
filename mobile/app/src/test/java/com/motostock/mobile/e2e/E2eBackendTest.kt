@@ -12,6 +12,7 @@ import com.motostock.mobile.dominio.Devoluciones.Cantidades
 import com.motostock.mobile.dominio.EstadoLocal
 import com.motostock.mobile.dominio.ReglasVenta
 import com.motostock.mobile.red.ApiCliente
+import com.motostock.mobile.red.ApiError
 import com.motostock.mobile.red.ControlActivate
 import com.motostock.mobile.red.DispositivoEntrada
 import com.motostock.mobile.red.LoginEntrada
@@ -117,6 +118,16 @@ class E2eBackendTest {
         sync.sincronizar()
         assertEquals(8L, stock(prod))
         assertEquals("CONFIRMADA", db.dao().venta(v3.ventaId)!!.estado)
+
+        // Vinculación QR PC ↔ móvil (AC-26): token de un solo uso generado en la PC.
+        val invalido = runCatching { api.confirmarVinculacion("X".repeat(64)) }.exceptionOrNull()
+        assertEquals("TOKEN_VINCULACION_INVALIDO", (invalido as ApiError).codigo)
+        val token = apiPc.crearTokenVinculacion()
+        val vinculo = api.confirmarVinculacion("  ${token.token}  ")
+        assertEquals(sesionPc.dispositivo.id, vinculo.desktop_id)
+        assertEquals(vinculo.id, api.vinculacionActual()?.id)
+        val reusado = runCatching { api.confirmarVinculacion(token.token) }.exceptionOrNull()
+        assertEquals("TOKEN_VINCULACION_INVALIDO", (reusado as ApiError).codigo)
     }
 
     private fun ReembolsoPago(monto: Long) = ReglasVenta.Pago("EFECTIVO", monto, monto)

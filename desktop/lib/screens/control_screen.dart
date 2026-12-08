@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 
 import '../api/api_client.dart';
 import '../api/models.dart';
@@ -175,6 +176,77 @@ class _PantallaControlState extends State<PantallaControl> {
     }
   }
 
+  Future<void> _revocarVinculo() async {
+    final activa = _vinculacion;
+    if (activa == null) return;
+    final motivo = await _pedirMotivoRevocacion();
+    if (motivo == null || !mounted) return;
+    setState(() => _ocupado = true);
+    try {
+      await estado.servicio.revocarVinculacion(activa.id, motivo);
+      final vinculacion = await estado.servicio.vinculacionActual();
+      if (mounted) {
+        setState(() {
+          _vinculacion = vinculacion;
+          _token = null;
+        });
+        mostrarSnack(
+          context,
+          'Vínculo revocado. El móvil ya no recibirá lecturas.',
+        );
+      }
+    } catch (error) {
+      if (mounted) mostrarSnack(context, mensajeDeError(error), error: true);
+    } finally {
+      if (mounted) setState(() => _ocupado = false);
+    }
+  }
+
+  Future<String?> _pedirMotivoRevocacion() async {
+    final controlador = TextEditingController(text: 'Revocado desde la PC');
+    final resultado = await showDialog<String>(
+      context: context,
+      builder: (contexto) => AlertDialog(
+        title: const Text('Revocar vínculo con el móvil'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'El lector remoto dejará de funcionar de inmediato. Podrás '
+              'vincular otro móvil con un código nuevo.',
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: controlador,
+              autofocus: true,
+              maxLength: 200,
+              decoration: const InputDecoration(labelText: 'Motivo'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(contexto),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final texto = controlador.text.trim();
+              Navigator.pop(
+                contexto,
+                texto.isEmpty ? 'Revocado desde la PC' : texto,
+              );
+            },
+            child: const Text('Revocar'),
+          ),
+        ],
+      ),
+    );
+    controlador.dispose();
+    return resultado;
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -248,6 +320,7 @@ class _PantallaControlState extends State<PantallaControl> {
                 dispositivos: _dispositivos,
                 ocupado: _ocupado,
                 alGenerar: _generarToken,
+                alRevocar: _revocarVinculo,
               ),
             ],
           ],
@@ -482,6 +555,7 @@ class _TarjetaVinculo extends StatelessWidget {
     required this.dispositivos,
     required this.ocupado,
     required this.alGenerar,
+    required this.alRevocar,
   });
 
   final Vinculacion? vinculacion;
@@ -489,6 +563,7 @@ class _TarjetaVinculo extends StatelessWidget {
   final List<DispositivoItem> dispositivos;
   final bool ocupado;
   final VoidCallback alGenerar;
+  final VoidCallback alRevocar;
 
   @override
   Widget build(BuildContext context) {
@@ -509,11 +584,35 @@ class _TarjetaVinculo extends StatelessWidget {
           const SizedBox(height: 12),
           if (codigo != null) ...[
             const Text(
-              'Código de vinculación de un solo uso. Ingrésalo en el móvil '
-              'antes de que expire. El código QR llegará en la fase 7.',
+              'Escanea este código QR desde el móvil («Más → Vincular con PC») '
+              'o escribe el código a mano. Es de un solo uso y vence pronto.',
               style: TextStyle(color: textoSuave),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 12),
+            Center(
+              child: Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: QrImageView(
+                  data: codigo.token,
+                  version: QrVersions.auto,
+                  size: 200,
+                  backgroundColor: Colors.white,
+                  eyeStyle: const QrEyeStyle(
+                    eyeShape: QrEyeShape.square,
+                    color: Colors.black,
+                  ),
+                  dataModuleStyle: const QrDataModuleStyle(
+                    dataModuleShape: QrDataModuleShape.square,
+                    color: Colors.black,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
             Row(
               children: [
                 Expanded(
@@ -541,13 +640,25 @@ class _TarjetaVinculo extends StatelessWidget {
             ),
             const SizedBox(height: 12),
           ],
-          Align(
-            alignment: Alignment.centerLeft,
-            child: OutlinedButton.icon(
-              onPressed: ocupado ? null : alGenerar,
-              icon: const Icon(Icons.link),
-              label: Text(codigo == null ? 'Generar código' : 'Generar otro'),
-            ),
+          Row(
+            children: [
+              OutlinedButton.icon(
+                onPressed: ocupado ? null : alGenerar,
+                icon: const Icon(Icons.link),
+                label: Text(codigo == null ? 'Generar código' : 'Generar otro'),
+              ),
+              if (activa) ...[
+                const SizedBox(width: 12),
+                TextButton.icon(
+                  onPressed: ocupado ? null : alRevocar,
+                  icon: const Icon(Icons.link_off),
+                  label: const Text('Revocar vínculo'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: Theme.of(context).colorScheme.error,
+                  ),
+                ),
+              ],
+            ],
           ),
         ],
       ),

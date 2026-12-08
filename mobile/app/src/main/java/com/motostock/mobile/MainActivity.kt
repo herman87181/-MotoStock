@@ -47,6 +47,7 @@ import com.motostock.mobile.ui.pantallas.PantallaProductos
 import com.motostock.mobile.ui.pantallas.PantallaReporte
 import com.motostock.mobile.ui.pantallas.PantallaSync
 import com.motostock.mobile.ui.pantallas.PantallaVentas
+import com.motostock.mobile.ui.pantallas.PantallaVincular
 import com.motostock.mobile.ui.theme.MotoStockTheme
 
 class MainActivity : ComponentActivity() {
@@ -158,6 +159,7 @@ private fun Raiz(modelo: ModeloApp = viewModel()) {
             composable("mas") { PantallaMas(modelo) { nav.navigate(it) } }
             composable("inventario") { PantallaInventario(modelo) }
             composable("control") { PantallaControl(modelo) }
+            composable("vincular") { PantallaVincular(modelo) { nav.popBackStack() } }
             composable("sync") { PantallaSync(modelo) }
             composable("etiquetas") { PantallaEtiquetas(modelo) }
             composable("reporte") { PantallaReporte(modelo) }
