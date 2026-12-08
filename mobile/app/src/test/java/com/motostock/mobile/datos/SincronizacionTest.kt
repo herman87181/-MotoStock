@@ -446,6 +446,29 @@ class SincronizacionTest {
         assertEquals("SIN_AUTORIDAD", assertThrows(OperacionRechazada::class.java) { runBlocking { repo.editarProducto(p1, RepositorioLocal.CambiosProducto(nombre = "x")) } }.codigo)
     }
 
+    /** AC-19: un refresh vencido no borra la cola ni la venta local; al reconectar se envía igual. */
+    @Test
+    fun refreshExpiradoConservaLaColaYLaVentaLocal() = runBlocking<Unit> {
+        conAutoridad()
+        val venta = vender(p1, 1)
+        servidor.errorPush = ApiError(401, "SESION_INVALIDA", "Sesión vencida.")
+        assertThrows(ApiError::class.java) { runBlocking { sync.sincronizar() } }
+
+        assertEquals(1, dao.contarNoSincronizadas())
+        val enCola = dao.noSincronizadasEnOrden().single()
+        // El envío quedó marcado ENVIANDO; se reenvía con el mismo ID (idempotente).
+        assertTrue(enCola.estado == "PENDIENTE" || enCola.estado == "ENVIANDO")
+        assertEquals(4L, stock(p1))
+        assertNotNull(dao.venta(venta.ventaId))
+
+        // Recuperada la sesión, la misma operación (mismo ID) se confirma.
+        sync.sincronizar()
+        assertEquals(0, dao.contarNoSincronizadas())
+        assertEquals(4L, stock(p1))
+        assertEquals("SINCRONIZADA", dao.operacion(enCola.id)!!.estado)
+        assertEquals("CONFIRMADA", dao.venta(venta.ventaId)!!.estado)
+    }
+
     /** AC-30: se conservan 30 días de ventas sincronizadas; las pendientes locales nunca se podan. */
     @Test
     fun podaVentasSincronizadasConSusDetallesYPagosSinTocarLasLocales() = runBlocking<Unit> {

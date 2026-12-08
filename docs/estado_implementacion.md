@@ -619,3 +619,25 @@ siempre) y comparaba `fecha` como texto sin normalizar. Se corrigió en
 - La poda corre tras cada `traerCambios`; si el equipo pasa mucho tiempo sin
   sincronizar, el historial puede superar los 30 días hasta la siguiente sync.
   Es preferible a borrar sin conexión.
+
+## Cola ante refresh vencido (AC-19) — 2026-12-08
+
+Se agregó la prueba que faltaba del lado del móvil: un `401` al empujar no borra
+la operación, la venta local ni el stock proyectado. La operación queda marcada
+`ENVIANDO` y el siguiente ciclo la reenvía con el mismo ID, que el servidor
+reconoce como idempotente (`refreshExpiradoConservaLaColaYLaVentaLocal`).
+
+No se cambió el código de producción: el comportamiento ya era correcto y ahora
+está cubierto por una prueba real con Room en memoria.
+
+### Pruebas (reales, 2026-12-08)
+
+| Comando | Resultado |
+|---|---|
+| Android `./gradlew :app:testDebugUnitTest` | 113 pruebas, 0 fallos, 1 omitida (e2e) |
+
+### Riesgo aceptado
+
+- La espera del PIN usa el reloj de pared: un cambio manual del reloj del equipo
+  puede acortarla. Solo protege la interfaz local (no la autoridad ni la cola);
+  se probará en un dispositivo físico.

@@ -67,6 +67,8 @@ class ServidorFalso(val movilId: String = "movil-1", val pcId: String = "pc-1") 
     var procesadas = 0
     /** Procesa el push pero simula que la respuesta se pierde (n veces). */
     var perderRespuestaPush = 0
+    /** Falla el próximo push con este error (por ejemplo, refresh expirado: 401). */
+    var errorPush: ApiError? = null
     var perderRespuestaActivate = 0
     val ventasSrv = linkedMapOf<String, VentaRespuesta>()
     val devolucionesSrv = mutableListOf<com.motostock.mobile.red.DevolucionRespuesta>()
@@ -123,6 +125,7 @@ class ServidorFalso(val movilId: String = "movil-1", val pcId: String = "pc-1") 
     }
 
     override suspend fun push(entrada: PushEntrada): PushRespuesta {
+        errorPush?.let { errorPush = null; throw it }
         val resultados = entrada.operaciones.map { op ->
             recibos[op.id]?.let { return@map it }
             fun noProcesada(codigo: String) = ResultadoOperacion(op.id, "NO_PROCESADA", cursor, error = ErrorOperacion(codigo, codigo))
