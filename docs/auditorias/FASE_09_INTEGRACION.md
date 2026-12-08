@@ -33,14 +33,14 @@ Ningún estado se basa en simulaciones presentadas como evidencia.
 | AC | Estado | Evidencia / lo que falta |
 |---|---|---|
 | AC-01 | Cumple | `test_login_me_y_autoridad`, `test_refresh_rotacion_y_reutilizacion`, `test_login_bloqueado_tras_fallos_sin_revelar_usuario`, `test_refresh_simultaneo_rota_una_sola_vez`. No hay endpoint de registro: la cuenta se crea por CLI. |
-| AC-02 | Parcial | PIN y bloqueo en Android (`PinLocalTest`). Una instalación por tipo: `test_primer_login_simultaneo_de_dos_pc`. Sesión revocada en HTTP y WS: `test_logout_revoca_la_conexion`. Falta probar en dispositivo. |
+| AC-02 | Cumple (falta dispositivo) | PIN y bloqueo en Android (`PinLocalTest`). Una instalación por tipo: `test_primer_login_simultaneo_de_dos_pc`. Sesión revocada en HTTP y WS: `test_logout_revoca_la_conexion`. Falta probar el PIN y la revocación en un teléfono físico. |
 | AC-03 | Cumple | `test_no_desactivar_categoria_con_productos_activos`, `test_edicion_con_version_obsoleta`. |
 | AC-04 | Cumple (backend) | `test_codigos_validan_checksum_y_equivalencia_upc_ean` (ceros, varios códigos, duplicado incluso inactivo, UPC-A/EAN-13), vectores compartidos Python/Dart. Generación offline en el móvil: §4. |
 | AC-05 | Cumple | `test_ac05_stock_inicial_cero_no_genera_movimiento`. |
 | AC-06 | Cumple | `test_ac06_entrada_multi_sku_con_linea_invalida_no_aplica_nada`; UI multi-SKU y e2e `registrarEntradaVarios`. |
 | AC-07 | Cumple | `test_entrada_salida_ajuste_y_reversa`; permisos sin UPDATE/DELETE en tablas append-only (`test_rol_runtime_sin_delete_y_append_only_sin_update`). |
 | AC-08 | Cumple | `test_conteo_parcial_confirma_ajuste`, `test_conteo_cancelado_no_cambia_stock`, `test_conteo_se_rebasa_al_volver_a_contar_y_ajuste_determinista`; e2e de escritorio con conteo parcial confirmado. |
-| AC-09 | Parcial | `test_alertas_de_stock`; panel en Inicio; notificaciones locales en Android (`AlertasStock`). Falta probar el permiso denegado en dispositivo. |
+| AC-09 | Cumple (falta permiso denegado en físico) | `test_alertas_de_stock`; panel en Inicio; notificaciones locales en Android (`AlertasStock`). Falta probar en dispositivo el permiso de notificaciones denegado. |
 | AC-10 | Cumple | `test_venta_con_descuento_y_pago_mixto`, `test_pagos_no_cuadran`, vectores de reparto de descuento. |
 | AC-11 | Cumple (falta cámara física) | No vender inactivo y acumulación en carrito: servidor y POS de escritorio. Cámara fija sin duplicar: `FiltroEscaneoTest` (antirrebote por desaparición, no por temporizador); falta probarlo con la cámara de un teléfono. |
 | AC-12 | Cumple | `test_ac12_precio_historico_y_reconfirmacion` (`PRECIO_CAMBIADO`, precio histórico intacto). |
