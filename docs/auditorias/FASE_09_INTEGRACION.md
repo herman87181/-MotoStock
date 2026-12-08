@@ -20,11 +20,11 @@ Ningún estado se basa en simulaciones presentadas como evidencia.
 |---|---|
 | `uv run pytest` (backend, PostgreSQL real) | 172 pasadas, 0 fallidas |
 | `ruff check`, `ruff format --check`, `mypy app tests` | sin hallazgos |
-| `flutter analyze` / `flutter test` (escritorio) | sin hallazgos / 39 pasadas, 2 omitidas (e2e sin variables) |
+| `flutter analyze` / `flutter test` (escritorio) | sin hallazgos / 41 pasadas, 2 omitidas (e2e sin variables) |
 | `make desktop-e2e` (uvicorn + base `_test`) | 2/2 pasadas, repetido 2 veces |
 | `scripts/carga_local.sh` (10 000 SKU) | ver §3 |
 | `make backend-openapi` | `contracts/openapi.json` sin cambios respecto a la app |
-| `./gradlew :app:testDebugUnitTest` (Android) | 109 pruebas, 0 fallos, 1 omitida (e2e sin `MOTOSTOCK_E2E_URL`) |
+| `./gradlew :app:testDebugUnitTest` (Android) | 111 pruebas, 0 fallos, 1 omitida (e2e sin `MOTOSTOCK_E2E_URL`) |
 | `scripts/android_e2e.sh` (Android contra uvicorn + `_test`) | 1/1 pasada, incluida la vinculación QR y el WebSocket real del lector móvil |
 | `./gradlew :app:lintDebug` / `assembleDebug` | 0 errores, 5 avisos / APK debug generado |
 
@@ -113,7 +113,7 @@ bloqueado por contrato (el servidor asigna el código).
 | F9-08 | P2 | Dos confirmaciones simultáneas del QR podían dar 500 por el índice único. | Corregido con `FOR UPDATE`. |
 | F9-09 | P3 | El hub no cerraba el socket si fallaba el aviso; el escritorio reconectaba tras 4000; Dart truncaba decimales. | Corregidos. |
 | F9-10 | P2 | Tokens del escritorio sin cifrar en Windows. | Pendiente: necesita dependencia de almacenamiento seguro y prueba en Windows. |
-| F9-11 | Decisión | La base del conteo se toma al registrar la cuenta (H-22). Una cuenta tecleada después de una venta posterior al conteo físico infla el stock. | Se mantiene la decisión H-22; conviene un aviso en la UI. |
+| F9-11 | Decisión | La base del conteo se toma al registrar la cuenta (H-22). Una cuenta tecleada después de una venta posterior al conteo físico infla el stock. | Se mantiene la decisión H-22. Resuelto con aviso en escritorio y móvil: la fila y el diálogo de confirmación indican cuántos productos cambiaron de stock (`stockCambioEnConteo`), sin bloquear la confirmación. |
 | F9-12 | P2 | Vinculación QR sin interfaz completa: escritorio sin QR dibujado y móvil sin pantalla de vinculación. El escáner remoto no se puede usar de punta a punta. Se había marcado AC-26 como Cumple mirando solo el backend. | Corregido: QR y revocación en escritorio, pantalla «Vincular con PC» en móvil y pasos de vinculación en el E2E real de Android. La cámara en teléfono físico sigue pendiente. |
 
 ## 6. Pendientes para cerrar el MVP

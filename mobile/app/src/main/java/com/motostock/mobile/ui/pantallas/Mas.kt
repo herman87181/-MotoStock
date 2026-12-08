@@ -39,6 +39,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.motostock.mobile.datos.OperacionEntidad
 import com.motostock.mobile.dominio.Dinero
+import com.motostock.mobile.dominio.stockCambioEnConteo
 import com.motostock.mobile.red.ConflictoItem
 import com.motostock.mobile.ui.BannerEstado
 import com.motostock.mobile.ui.FilaValor
@@ -120,6 +121,10 @@ private fun PantallaConteo(modelo: ModeloApp, conteoId: String, volver: () -> Un
     val detalles by modelo.detallesConteo(conteoId).collectAsState(emptyList())
     val productos by modelo.productos.collectAsState()
     val nombres = productos.associate { it.producto.id to it.producto.nombre }
+    val stockActual = productos.associate { it.producto.id to it.stockProyectado }
+    val desviados = detalles.filter { d ->
+        stockCambioEnConteo(d.stockEsperado, stockActual[d.productoId])
+    }
     var motivo by rememberSaveable { mutableStateOf("") }
     var aceptarNoContados by rememberSaveable { mutableStateOf(false) }
     var editando by remember { mutableStateOf<String?>(null) }
@@ -127,10 +132,19 @@ private fun PantallaConteo(modelo: ModeloApp, conteoId: String, volver: () -> Un
     LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         item { TextButton(onClick = volver) { Text("← Volver") } }
         items(detalles, key = { it.productoId }) { d ->
+            val actual = stockActual[d.productoId]
+            val cambio = stockCambioEnConteo(d.stockEsperado, actual)
             Row(Modifier.fillMaxWidth().clickable { editando = d.productoId; cantidad = d.cantidadContada?.toString() ?: "" }, verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(nombres[d.productoId] ?: d.productoId)
                     Text("Esperado ${d.stockEsperado}", style = MaterialTheme.typography.bodySmall)
+                    if (cambio) {
+                        Text(
+                            "Stock actual $actual: cambió desde el último registro",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
                 }
                 Text(d.cantidadContada?.toString() ?: "sin contar", fontWeight = FontWeight.Bold)
             }
@@ -141,6 +155,14 @@ private fun PantallaConteo(modelo: ModeloApp, conteoId: String, volver: () -> Un
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(aceptarNoContados, { aceptarNoContados = it })
                 Text("Omitir productos sin contar")
+            }
+            if (desviados.isNotEmpty()) {
+                Text(
+                    "El stock de ${desviados.size} producto(s) cambió después de registrar el conteo. " +
+                        "La base del ajuste se toma al guardar cada cantidad (H-22): vuelve a comprobar lo contado antes de confirmar.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { modelo.cancelarConteo(conteoId); volver() }, enabled = !modelo.ocupado) { Text("Cancelar conteo") }

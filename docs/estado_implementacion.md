@@ -435,7 +435,7 @@ Estado al cerrar la sesión de Claude Code. Todo está commiteado en local; no s
 1. Probar en un dispositivo Android real: cámara, Keystore, PDF compartido, notificaciones, vibración y lector remoto con la PC.
 2. Windows: build, instalación limpia y smoke. Los tokens del escritorio se guardan sin cifrar en Windows (F9-10).
 3. ~~Hacer el E2E del WebSocket móvil contra el backend real (hoy solo hay pruebas con un servidor simulado).~~ **Resuelto el 2026-12-08**: ver «WebSocket móvil contra el backend real» al final.
-4. UI de conteo: avisar si el stock cambió desde que se inició el conteo (F9-11, decisión H-22).
+4. ~~UI de conteo: avisar si el stock cambió desde que se inició el conteo (F9-11, decisión H-22).~~ **Resuelto el 2026-12-08**: ver «Aviso de stock cambiado en el conteo» al final.
 5. Riesgos abiertos de Android, listados al final de `mobile/INFORME_FASE_5.md`: espera del PIN con reloj de pared, orden de las operaciones reselladas, ediciones optimistas pisadas por un snapshot.
 6. Fase 10 (despliegue en Render/Supabase, backups, AC-32): **solo con autorización explícita del propietario**.
 
@@ -523,3 +523,38 @@ solo estaba probado con un servidor simulado.
 - El E2E no fuerza caídas de red ni reconexiones: esas rutas siguen cubiertas por
   `TiempoRealTest`/`LectorRemotoTest` con MockWebServer y por el e2e de escritorio.
 - No se ejecutó en un teléfono físico; el entorno no tiene dispositivo Android.
+
+## Aviso de stock cambiado en el conteo (F9-11, H-22) — 2026-12-08
+
+Cierra el pendiente 4 de la sección «Fases 5, 5b y 9».
+
+### Cambios
+
+- Helper compartido por plataforma y con la misma regla:
+  `desktop/lib/utils/conteo.dart` y `mobile/.../dominio/Conteos.kt`
+  (`stockCambioEnConteo`). Solo avisa: compara el `stock_esperado` guardado en
+  el detalle con el stock vigente; no altera el ajuste ni bloquea la
+  confirmación, porque se mantiene la decisión H-22 (la base se fija al guardar
+  cada cuenta).
+- **Escritorio.** `conteo_screen.dart` recarga el inventario al abrir el conteo
+  y antes de confirmar. Marca cada fila con «Actual N» en rojo cuando el stock
+  difiere, muestra un aviso agregado con el número de productos desviados y
+  repite el aviso dentro del diálogo de confirmación.
+- **Móvil.** `PantallaConteo` compara con el stock proyectado de Room: aviso por
+  fila y en el bloque de confirmación. Si el producto no está proyectado
+  localmente, no inventa un aviso.
+
+### Pruebas (reales, 2026-12-08)
+
+| Comando | Resultado |
+|---|---|
+| Escritorio `flutter analyze` / `flutter test` | limpio / 41 pasadas, 2 omitidas (e2e) |
+| Escritorio `conteo_test.dart` (nuevo) | 2 pasadas |
+| Android `./gradlew :app:testDebugUnitTest` | 111 pruebas, 0 fallos, 1 omitida (e2e) |
+| Android `ConteosTest.kt` (nuevo) | 2 pasadas |
+
+### Limitaciones
+
+- El aviso compara contra el stock que el cliente conoce en ese momento; si el
+  stock cambia después de la última recarga, el servidor seguirá siendo la
+  autoridad al confirmar (`VERSION_STOCK_OBSOLETA`).

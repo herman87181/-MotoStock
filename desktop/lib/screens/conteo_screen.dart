@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api/models.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
+import '../utils/conteo.dart';
 import '../widgets/comunes.dart';
 
 /// Conteo físico general o parcial (docs/02). El stock no cambia hasta
@@ -28,6 +29,7 @@ class _PantallaConteoState extends State<PantallaConteo> {
   Conteo? _conteo;
   final Map<String, TextEditingController> _contados = {};
   final Set<String> _seleccion = {};
+  Map<String, int> _stockActual = {};
   bool _cargando = true;
   bool _ocupado = false;
   String? _error;
@@ -61,9 +63,18 @@ class _PantallaConteoState extends State<PantallaConteo> {
       final detalle = abierto == null
           ? null
           : await widget.state.servicio.conteo(abierto.id);
+      // Stock vigente para avisar si cambió desde que se registró el conteo (F9-11).
+      final inventario = detalle == null
+          ? const <InventarioItem>[]
+          : await widget.state.servicio.inventario();
       if (!mounted) return;
       _aplicar(detalle);
-      setState(() => _cargando = false);
+      setState(() {
+        _stockActual = {
+          for (final item in inventario) item.productoId: item.stockActual,
+        };
+        _cargando = false;
+      });
     } catch (error) {
       if (!mounted) return;
       setState(() {
@@ -146,12 +157,17 @@ class _PantallaConteoState extends State<PantallaConteo> {
       setState(() => _error = 'Guarda las cantidades antes de confirmar.');
       return;
     }
+    await _refrescarStock();
+    if (!mounted) return;
     final noContados = _conteo!.detalles
         .where((d) => d.cantidadContada == null)
         .length;
     final datos = await showDialog<(String, bool)>(
       context: context,
-      builder: (contexto) => _DialogoConfirmarConteo(noContados: noContados),
+      builder: (contexto) => _DialogoConfirmarConteo(
+        noContados: noContados,
+        stocksCambiados: _desviados().length,
+      ),
     );
     if (datos == null) return;
     await _ejecutar(
@@ -163,6 +179,27 @@ class _PantallaConteoState extends State<PantallaConteo> {
     );
     if (mounted && _error == null) {
       mostrarSnack(context, 'Conteo confirmado y stock ajustado.');
+    }
+  }
+
+  /// Productos cuyo stock vigente difiere del esperado del conteo (F9-11).
+  List<DetalleConteo> _desviados() => _conteo!.detalles
+      .where(
+        (d) => stockCambioEnConteo(d.stockEsperado, _stockActual[d.productoId]),
+      )
+      .toList(growable: false);
+
+  Future<void> _refrescarStock() async {
+    try {
+      final inventario = await widget.state.servicio.inventario();
+      if (!mounted) return;
+      setState(() {
+        _stockActual = {
+          for (final item in inventario) item.productoId: item.stockActual,
+        };
+      });
+    } catch (_) {
+      // Sin red se mantiene la última foto conocida; el servidor valida al confirmar.
     }
   }
 
@@ -273,6 +310,7 @@ class _PantallaConteoState extends State<PantallaConteo> {
     final contados = conteo.detalles
         .where((d) => d.cantidadContada != null)
         .length;
+    final desviados = _desviados();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -297,14 +335,29 @@ class _PantallaConteoState extends State<PantallaConteo> {
               final detalle = conteo.detalles[indice];
               final item = _porId[detalle.productoId];
               final diferencia = detalle.diferencia;
+              final actual = _stockActual[detalle.productoId];
+              final cambio = stockCambioEnConteo(detalle.stockEsperado, actual);
               return Padding(
                 padding: const EdgeInsets.symmetric(vertical: 6),
                 child: Row(
                   children: [
                     Expanded(child: Text(item?.nombre ?? detalle.productoId)),
                     SizedBox(
-                      width: 110,
-                      child: Text('Esperado ${detalle.stockEsperado}'),
+                      width: 150,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Esperado ${detalle.stockEsperado}'),
+                          if (cambio)
+                            Text(
+                              'Actual $actual',
+                              style: const TextStyle(
+                                color: Color(0xFF9B1C1C),
+                                fontSize: 11,
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
                     SizedBox(
                       width: 100,
@@ -340,6 +393,15 @@ class _PantallaConteoState extends State<PantallaConteo> {
           ),
         ),
         const SizedBox(height: 10),
+        if (desviados.isNotEmpty) ...[
+          Aviso(
+            texto:
+                'El stock de ${desviados.length} producto(s) cambió desde que '
+                'se registró el conteo. La base del ajuste se toma al guardar '
+                'cada cantidad (H-22): revisa lo contado antes de confirmar.',
+          ),
+          const SizedBox(height: 10),
+        ],
         Wrap(
           spacing: 10,
           children: [
@@ -363,9 +425,13 @@ class _PantallaConteoState extends State<PantallaConteo> {
 }
 
 class _DialogoConfirmarConteo extends StatefulWidget {
-  const _DialogoConfirmarConteo({required this.noContados});
+  const _DialogoConfirmarConteo({
+    required this.noContados,
+    required this.stocksCambiados,
+  });
 
   final int noContados;
+  final int stocksCambiados;
 
   @override
   State<_DialogoConfirmarConteo> createState() =>
@@ -398,6 +464,16 @@ class _DialogoConfirmarConteoState extends State<_DialogoConfirmarConteo> {
               'Se registrará un ajuste de inventario por las diferencias. '
               'No se puede deshacer; un error se corrige con otro ajuste.',
             ),
+            if (widget.stocksCambiados > 0) ...[
+              const SizedBox(height: 12),
+              Aviso(
+                texto:
+                    'El stock de ${widget.stocksCambiados} producto(s) cambió '
+                    'después de registrar el conteo. La base del ajuste se toma '
+                    'al guardar cada cantidad (H-22): verifica que lo contado '
+                    'siga siendo correcto.',
+              ),
+            ],
             const SizedBox(height: 12),
             TextField(
               controller: _motivo,
