@@ -430,6 +430,21 @@ Estado al cerrar la sesión de Claude Code. Todo está commiteado en local; no s
 
 ### Pendientes para quien continúe (OpenCode)
 
+0. **Vinculación QR PC ↔ móvil (AC-26, prioridad alta).** El backend está completo y probado
+   (`/dispositivos/vinculaciones/token`, `/confirmar`, `/revocar`; un solo uso, vence a los 5 min).
+   Faltan las interfaces, y sin ellas el escáner remoto no se puede usar de punta a punta:
+   - Escritorio (`desktop/lib/screens/control_screen.dart`, widget del código ~l.480): hoy muestra
+     el código como texto con un botón de copiar. Falta dibujarlo como QR. Agregar una librería QR
+     con la versión verificada en pub.dev y fijada en `pubspec.lock`.
+   - Móvil: no existe la vinculación. Agregar en Más una pantalla «Vincular con PC» que lea el QR
+     con la cámara (activar `Barcode.FORMAT_QR_CODE` solo en esa pantalla, sin mezclarlo con el
+     escaneo de productos en `escaner/VistaEscaner.kt`) o permita escribir el código a mano, y
+     que llame a `POST /dispositivos/vinculaciones/confirmar`. Agregar el método en
+     `red/ApiCliente.kt` con su DTO, comprobado contra `contracts/openapi.json` en
+     `ContratoDtosTest`. Mostrar los errores `TOKEN_VINCULACION_INVALIDO` y
+     `VINCULACION_EXISTENTE` en español.
+   - Pruebas: confirmar contra MockWebServer en Android, y en el E2E real
+     (`scripts/android_e2e.sh`) que la PC genere el token y el móvil lo confirme.
 1. Probar en un dispositivo Android real: cámara, Keystore, PDF compartido, notificaciones, vibración y lector remoto con la PC.
 2. Windows: build, instalación limpia y smoke. Los tokens del escritorio se guardan sin cifrar en Windows (F9-10).
 3. Hacer el E2E del WebSocket móvil contra el backend real (hoy solo hay pruebas con un servidor simulado).
