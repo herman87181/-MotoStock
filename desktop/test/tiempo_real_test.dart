@@ -150,6 +150,18 @@ void main() {
       await canal.cerrar();
     });
 
+    test('4000 (otra instancia) deja de reconectar', () async {
+      final canal = crearCanal(servidor);
+      canal.iniciar();
+      await canal.cambiosConexion.firstWhere((c) => c);
+      await servidor.actual!.close(cierreReemplazada);
+      await canal.cambiosConexion.firstWhere((c) => !c);
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      expect(servidor.cabecerasAuth.length, 1);
+      expect(canal.reemplazada, isTrue);
+      await canal.cerrar();
+    });
+
     test('4401 renueva el token y vuelve a conectar', () async {
       var renovaciones = 0;
       final canal = crearCanal(

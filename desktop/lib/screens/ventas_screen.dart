@@ -120,20 +120,13 @@ class _PantallaVentasState extends State<PantallaVentas> {
   }
 
   Future<void> _anular(Venta venta) async {
-    final ok = await confirmar(
-      context,
-      titulo: 'Anular venta ${venta.codigoVenta}',
-      mensaje:
-          'Se devolverá el stock de todas las líneas y se registrarán los '
-          'reembolsos por los montos pagados. Esta acción no elimina la venta.',
-      accion: 'Anular venta',
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (_) =>
+          DialogoDevolucion(state: widget.state, venta: venta, anular: true),
     );
-    if (!ok) return;
+    if (ok != true) return;
     try {
-      await widget.state.servicio.anularVenta(
-        venta: venta,
-        motivo: 'Anulación solicitada desde escritorio',
-      );
       await _abrir(
         VentaResumen(
           id: venta.id,

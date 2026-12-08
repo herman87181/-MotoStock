@@ -1,9 +1,13 @@
 /// Modelos de datos de la API de MotoStock (céntimos enteros, sin `double`).
 library;
 
+/// Enteros del contrato (céntimos, cantidades, versiones). Un decimal es un
+/// error de contrato: no se trunca en silencio.
 int _entero(dynamic valor) {
   if (valor is int) return valor;
-  if (valor is num) return valor.toInt();
+  if (valor is double) {
+    throw FormatException('Se esperaba un entero y llegó $valor');
+  }
   return int.parse(valor.toString());
 }
 

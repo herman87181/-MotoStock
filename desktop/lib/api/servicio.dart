@@ -1,6 +1,8 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'api_client.dart';
+import 'api_exception.dart';
 import '../state/diario_ventas.dart';
 import 'models.dart';
 
@@ -9,6 +11,36 @@ class Servicio {
   Servicio(this.api);
 
   final ApiClient api;
+
+  /// Altas cuyo resultado quedó incierto (sin respuesta, 5xx, 408, 429...), por
+  /// ruta y contenido. Reintentar el mismo contenido reutiliza la clave y el ID,
+  /// así el servidor devuelve el recibo guardado en vez de aplicar dos veces
+  /// (RN-67). Solo vive en memoria: tras reiniciar, el usuario debe revisar el
+  /// inventario antes de repetir. Las ventas usan el diario persistente.
+  final Map<String, ({String clave, String id})> _inciertas = {};
+
+  Future<dynamic> _postComercial(
+    String path, {
+    required Map<String, dynamic> contenido,
+    String campoId = 'id',
+  }) async {
+    final huella = '$path ${jsonEncode(contenido)}';
+    final ids = _inciertas[huella] ?? (clave: nuevoUuid(), id: nuevoUuid());
+    _inciertas[huella] = ids;
+    try {
+      final respuesta = await api.post(
+        path,
+        comercial: true,
+        idempotencyKey: ids.clave,
+        body: {campoId: ids.id, ...contenido},
+      );
+      _inciertas.remove(huella);
+      return respuesta;
+    } on ApiException catch (error) {
+      if (error.esRechazoDefinitivo) _inciertas.remove(huella);
+      rethrow;
+    }
+  }
 
   Future<Sesion> iniciarSesion({
     required String usuario,
@@ -78,11 +110,7 @@ class Servicio {
   }
 
   Future<Categoria> crearCategoria(String nombre) async => Categoria.desde(
-    await api.post(
-      '/categorias',
-      comercial: true,
-      body: {'id': nuevoUuid(), 'nombre': nombre},
-    ),
+    await _postComercial('/categorias', contenido: {'nombre': nombre}),
   );
 
   Future<List<Producto>> productos({
@@ -120,11 +148,9 @@ class Servicio {
     required String codigo,
     required String formato,
   }) async => Codigo.desde(
-    await api.post(
+    await _postComercial(
       '/productos/${producto.id}/codigos',
-      comercial: true,
-      body: {
-        'id': nuevoUuid(),
+      contenido: {
         'codigo': codigo,
         'formato': formato,
         'version_esperada': producto.version,
@@ -150,11 +176,9 @@ class Servicio {
     String? descripcion,
     int? stockMinimo,
   }) async {
-    final cuerpo = await api.post(
+    final cuerpo = await _postComercial(
       '/productos',
-      comercial: true,
-      body: {
-        'id': nuevoUuid(),
+      contenido: {
         'categoria_id': categoriaId,
         'nombre': nombre,
         'precio_venta_centimos': precioCentimos,
@@ -246,11 +270,9 @@ class Servicio {
     String? proveedor,
     String? motivo,
   }) async {
-    await api.post(
+    await _postComercial(
       '/inventario/entradas',
-      comercial: true,
-      body: {
-        'id': nuevoUuid(),
+      contenido: {
         'proveedor': proveedor,
         'motivo': motivo,
         'productos': [
@@ -266,11 +288,9 @@ class Servicio {
     String? proveedor,
     String? motivo,
   }) async {
-    await api.post(
+    await _postComercial(
       '/inventario/entradas',
-      comercial: true,
-      body: {
-        'id': nuevoUuid(),
+      contenido: {
         'proveedor': proveedor,
         'motivo': motivo,
         'productos': [
@@ -293,11 +313,9 @@ class Servicio {
     required String tipo,
     List<String> productoIds = const [],
   }) async => Conteo.desde(
-    await api.post(
+    await _postComercial(
       '/inventario/conteos',
-      comercial: true,
-      body: {
-        'id': nuevoUuid(),
+      contenido: {
         'tipo': tipo,
         if (tipo == 'PARCIAL') 'producto_ids': productoIds,
       },
@@ -375,11 +393,9 @@ class Servicio {
     required String motivo,
     required String tipo,
   }) async {
-    await api.post(
+    await _postComercial(
       '/inventario/salidas',
-      comercial: true,
-      body: {
-        'id': nuevoUuid(),
+      contenido: {
         'tipo': tipo,
         'motivo': motivo,
         'productos': [
@@ -395,11 +411,9 @@ class Servicio {
     required int versionStock,
     required String motivo,
   }) async {
-    await api.post(
+    await _postComercial(
       '/inventario/ajustes',
-      comercial: true,
-      body: {
-        'id': nuevoUuid(),
+      contenido: {
         'motivo': motivo,
         'productos': [
           {
@@ -457,33 +471,23 @@ class Servicio {
     body: pendiente.cuerpo,
   );
 
+  /// Anulación (RN-34): [detalles] indica por línea cuántas unidades vuelven
+  /// aptas al stock (`reingresa_stock`) y cuántas no. Reembolsa los pagos.
   Future<void> anularVenta({
     required Venta venta,
     required String motivo,
+    required List<Map<String, dynamic>> detalles,
   }) async {
-    await api.post(
+    await _postComercial(
       '/ventas/${venta.id}/anular',
-      comercial: true,
-      body: {
-        'id_anulacion': nuevoUuid(),
+      campoId: 'id_anulacion',
+      contenido: {
         'motivo': motivo,
-        'detalles': venta.detalles
-            .map(
-              (detalle) => {
-                'detalle_venta_id': detalle.id,
-                'cantidad': detalle.cantidad,
-                'reingresa_stock': true,
-              },
-            )
-            .toList(),
-        'reembolsos': venta.pagos
-            .map(
-              (pago) => {
-                'metodo': pago.metodo,
-                'importe_centimos': pago.importeCentimos,
-              },
-            )
-            .toList(),
+        'detalles': detalles,
+        'reembolsos': [
+          for (final pago in venta.pagos)
+            {'metodo': pago.metodo, 'importe_centimos': pago.importeCentimos},
+        ],
       },
     );
   }
@@ -502,11 +506,9 @@ class Servicio {
     required List<Map<String, dynamic>> detalles,
     required List<Map<String, dynamic>> reembolsos,
   }) async => Devolucion.desde(
-    await api.post(
+    await _postComercial(
       '/ventas/$ventaId/devoluciones',
-      comercial: true,
-      body: {
-        'id': nuevoUuid(),
+      contenido: {
         'motivo': motivo,
         'detalles': detalles,
         'reembolsos': reembolsos,

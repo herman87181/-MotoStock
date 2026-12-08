@@ -48,6 +48,7 @@ Future<WebSocket> _conectarPorDefecto(
 ) => WebSocket.connect(url, headers: cabeceras);
 
 /// Códigos de cierre de ADR-0007.
+const cierreReemplazada = 4000;
 const cierreSesionRevocada = 4001;
 const cierreNoAutenticado = 4401;
 const cierrePasswordTemporal = 4403;
@@ -94,6 +95,9 @@ class TiempoReal {
   Stream<bool> get cambiosConexion => _conexion.stream;
   bool get conectado => _conectado;
 
+  /// El servidor cerró con 4000: este dispositivo se conectó en otra ventana.
+  bool reemplazada = false;
+
   /// Callback opcional al terminar la sesión (revocada o sin renovación posible).
   void Function()? alTerminarSesion;
 
@@ -106,6 +110,7 @@ class TiempoReal {
   void iniciar() {
     if (_activo) return;
     _activo = true;
+    reemplazada = false;
     _intentos = 0;
     _abrir();
   }
@@ -183,6 +188,13 @@ class TiempoReal {
     _socket = null;
     _marcar(false);
     if (!_activo) return;
+    if (codigo == cierreReemplazada) {
+      // Otra instancia de este dispositivo tomó el canal: reconectar haría que
+      // ambas se expulsen sin fin. Se reanuda al volver a iniciar sesión.
+      _activo = false;
+      reemplazada = true;
+      return;
+    }
     if (codigo == cierreSesionRevocada || codigo == cierrePasswordTemporal) {
       _activo = false;
       alTerminarSesion?.call();

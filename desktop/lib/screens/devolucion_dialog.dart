@@ -8,16 +8,20 @@ import '../widgets/comunes.dart';
 
 /// Devolución parcial: unidades aptas (vuelven a stock) y dañadas (no vuelven).
 /// El reembolso es el importe exacto de la fórmula de piso (docs/02).
+/// Con [anular], todas las unidades vuelven y el propietario indica cuántas
+/// llegaron dañadas (RN-34); el reembolso sigue los pagos originales.
 /// Devuelve true si se registró.
 class DialogoDevolucion extends StatefulWidget {
   const DialogoDevolucion({
     super.key,
     required this.state,
     required this.venta,
+    this.anular = false,
   });
 
   final AppState state;
   final Venta venta;
+  final bool anular;
 
   @override
   State<DialogoDevolucion> createState() => _DialogoDevolucionState();
@@ -77,6 +81,12 @@ class _DialogoDevolucionState extends State<DialogoDevolucion> {
 
   int _valor(TextEditingController c) => int.tryParse(c.text.trim()) ?? -1;
 
+  String _aptasAnulacion(DetalleVenta detalle) {
+    final danadas = _valor(_danadas[detalle.id]!);
+    final aptas = _pendiente(detalle) - danadas;
+    return danadas < 0 || aptas < 0 ? '—' : '$aptas';
+  }
+
   int _pendiente(DetalleVenta detalle) =>
       detalle.cantidad - (_previas?[detalle.id]?.cantidad ?? 0);
 
@@ -87,8 +97,10 @@ class _DialogoDevolucionState extends State<DialogoDevolucion> {
     if (previas == null) return ('Cargando devoluciones previas…', null);
     final cantidades = <String, CantidadesDevolucion>{};
     for (final detalle in widget.venta.detalles) {
-      final aptas = _valor(_aptas[detalle.id]!);
       final danadas = _valor(_danadas[detalle.id]!);
+      final aptas = widget.anular
+          ? (danadas < 0 ? -1 : _pendiente(detalle) - danadas)
+          : _valor(_aptas[detalle.id]!);
       if (aptas < 0 || danadas < 0) {
         return ('Las cantidades deben ser enteros de 0 o más.', null);
       }
@@ -138,15 +150,23 @@ class _DialogoDevolucionState extends State<DialogoDevolucion> {
       _error = null;
     });
     try {
-      await widget.state.servicio.registrarDevolucion(
-        ventaId: widget.venta.id,
-        motivo: motivo,
-        detalles: calculo.detalles,
-        reembolsos: [
-          if (calculo.importeCentimos > 0)
-            {'metodo': _metodo, 'importe_centimos': calculo.importeCentimos},
-        ],
-      );
+      if (widget.anular) {
+        await widget.state.servicio.anularVenta(
+          venta: widget.venta,
+          motivo: motivo,
+          detalles: calculo.detalles,
+        );
+      } else {
+        await widget.state.servicio.registrarDevolucion(
+          ventaId: widget.venta.id,
+          motivo: motivo,
+          detalles: calculo.detalles,
+          reembolsos: [
+            if (calculo.importeCentimos > 0)
+              {'metodo': _metodo, 'importe_centimos': calculo.importeCentimos},
+          ],
+        );
+      }
       if (mounted) Navigator.of(context).pop(true);
     } catch (error) {
       if (mounted) {
@@ -172,7 +192,10 @@ class _DialogoDevolucionState extends State<DialogoDevolucion> {
   Widget build(BuildContext context) {
     final (errorCalculo, calculo) = _calcular();
     return AlertDialog(
-      title: Text('Devolver productos · ${widget.venta.codigoVenta}'),
+      title: Text(
+        '${widget.anular ? 'Anular venta' : 'Devolver productos'} · '
+        '${widget.venta.codigoVenta}',
+      ),
       content: SizedBox(
         width: 620,
         child: SingleChildScrollView(
@@ -207,16 +230,29 @@ class _DialogoDevolucionState extends State<DialogoDevolucion> {
                           ],
                         ),
                       ),
-                      _campo(_aptas[detalle.id]!, 'Aptas'),
+                      if (widget.anular)
+                        SizedBox(
+                          width: 80,
+                          child: Text(
+                            'Aptas: ${_aptasAnulacion(detalle)}',
+                            textAlign: TextAlign.center,
+                          ),
+                        )
+                      else
+                        _campo(_aptas[detalle.id]!, 'Aptas'),
                       const SizedBox(width: 8),
                       _campo(_danadas[detalle.id]!, 'Dañadas'),
                     ],
                   ),
                 ),
               const SizedBox(height: 8),
-              const Text(
-                'Las aptas vuelven al stock; las dañadas solo se reembolsan.',
-                style: TextStyle(fontSize: 12, color: textoSuave),
+              Text(
+                widget.anular
+                    ? 'Se anulan todas las unidades. Las aptas vuelven al '
+                          'stock; las dañadas no. La venta no se borra.'
+                    : 'Las aptas vuelven al stock; las dañadas solo se '
+                          'reembolsan.',
+                style: const TextStyle(fontSize: 12, color: textoSuave),
               ),
               const SizedBox(height: 12),
               TextField(
@@ -226,19 +262,23 @@ class _DialogoDevolucionState extends State<DialogoDevolucion> {
               const SizedBox(height: 12),
               Row(
                 children: [
-                  const Text('Reembolso por '),
-                  DropdownButton<String>(
-                    value: _metodo,
-                    items: const [
-                      DropdownMenuItem(
-                        value: 'EFECTIVO',
-                        child: Text('Efectivo'),
-                      ),
-                      DropdownMenuItem(value: 'YAPE', child: Text('Yape')),
-                      DropdownMenuItem(value: 'PLIN', child: Text('Plin')),
-                    ],
-                    onChanged: (valor) => setState(() => _metodo = valor!),
-                  ),
+                  if (widget.anular)
+                    const Text('Reembolso por los pagos originales')
+                  else ...[
+                    const Text('Reembolso por '),
+                    DropdownButton<String>(
+                      value: _metodo,
+                      items: const [
+                        DropdownMenuItem(
+                          value: 'EFECTIVO',
+                          child: Text('Efectivo'),
+                        ),
+                        DropdownMenuItem(value: 'YAPE', child: Text('Yape')),
+                        DropdownMenuItem(value: 'PLIN', child: Text('Plin')),
+                      ],
+                      onChanged: (valor) => setState(() => _metodo = valor!),
+                    ),
+                  ],
                   const Spacer(),
                   Text(
                     calculo == null ? '—' : soles(calculo.importeCentimos),
@@ -264,7 +304,13 @@ class _DialogoDevolucionState extends State<DialogoDevolucion> {
         ),
         FilledButton(
           onPressed: _enviando || errorCalculo != null ? null : _registrar,
-          child: Text(_enviando ? 'Registrando…' : 'Registrar devolución'),
+          child: Text(
+            _enviando
+                ? 'Registrando…'
+                : widget.anular
+                ? 'Anular venta'
+                : 'Registrar devolución',
+          ),
         ),
       ],
     );
