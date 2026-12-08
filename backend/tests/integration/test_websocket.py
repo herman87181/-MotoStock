@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import json
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any
 
 import anyio
@@ -88,25 +90,31 @@ def vincular(cliente: TestClient, pc: dict[str, Any], movil: dict[str, Any]) -> 
     assert respuesta.status_code == 200, respuesta.text
 
 
-def conectar(cliente: TestClient, sesion: dict[str, Any]) -> Any:
-    return cliente.websocket_connect(f"{API}/ws", headers=auth(sesion))
+@contextmanager
+def conectar(cliente: TestClient, sesion: dict[str, Any]) -> Iterator[WebSocketTestSession]:
+    """Conecta y espera el `pong`: el servidor solo atiende mensajes después de
+    registrar la conexión, así la prueba no compite con el registro."""
+    with cliente.websocket_connect(f"{API}/ws", headers=auth(sesion)) as ws:
+        enviar(ws, "ping")
+        esperar(ws, "pong")
+        yield ws
+
+
+def codigo_de_rechazo(cliente: TestClient, cabeceras_ws: dict[str, str]) -> int:
+    """El servidor acepta y cierra con un código propio (ADR-0007)."""
+    with (
+        cliente.websocket_connect(f"{API}/ws", headers=cabeceras_ws) as ws,
+        pytest.raises(WebSocketDisconnect) as rechazo,
+    ):
+        recibir(ws)
+    return rechazo.value.code
 
 
 def test_handshake_exige_bearer_y_sobre_estricto(cliente_real: TestClient) -> None:
     pc = iniciar_sesion(cliente_real)
 
-    url = f"{API}/ws"
-    with pytest.raises(WebSocketDisconnect) as sin_token, cliente_real.websocket_connect(url):
-        pass
-    assert sin_token.value.code == 4401
-    with (
-        pytest.raises(WebSocketDisconnect) as token_falso,
-        cliente_real.websocket_connect(
-            f"{API}/ws", headers={"Authorization": "Bearer no-es-un-token"}
-        ),
-    ):
-        pass
-    assert token_falso.value.code == 4401
+    assert codigo_de_rechazo(cliente_real, {}) == 4401
+    assert codigo_de_rechazo(cliente_real, {"Authorization": "Bearer no-es-un-token"}) == 4401
 
     with conectar(cliente_real, pc) as ws:
         ping = enviar(ws, "ping")
@@ -409,6 +417,4 @@ def test_logout_revoca_la_conexion(cliente_real: TestClient) -> None:
             recibir(ws_movil)
         assert cierre.value.code == 4001
     # Tras el logout no se puede volver a conectar con el mismo token.
-    with pytest.raises(WebSocketDisconnect) as rechazo, conectar(cliente_real, movil):
-        pass
-    assert rechazo.value.code == 4401
+    assert codigo_de_rechazo(cliente_real, auth(movil)) == 4401

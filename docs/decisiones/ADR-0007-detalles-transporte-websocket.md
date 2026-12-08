@@ -12,7 +12,8 @@ clientes Flutter y Kotlin necesitan esos valores para implementar reconexión.
 
 ## Decisión
 1. **Handshake:** `Authorization: Bearer <access_token>` en la petición de upgrade.
-   Sin token o con token/sesión inválidos se cierra con **4401**; con contraseña
+   El servidor acepta el upgrade y, sin token o con token/sesión inválidos, cierra con **4401**
+   (así el cliente ve el código y no un 403 HTTP); con contraseña
    temporal pendiente, **4403**. El token nunca va en la URL.
 2. **Heartbeat:** el cliente envía `{"version":1,"evento":"ping","id_evento":…,"datos":{}}`
    como mucho cada 30 s; el servidor responde `pong` con

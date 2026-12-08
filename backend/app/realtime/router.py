@@ -233,6 +233,9 @@ async def _bucle(
 
 @router.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket) -> None:
+    # Se acepta antes de rechazar: así el cliente recibe el código de cierre
+    # (4401/4403) en lugar de un 403 HTTP indistinguible.
+    await websocket.accept()
     token = _token(websocket)
     if token is None:
         await websocket.close(code=CIERRE_NO_AUTENTICADO)
@@ -245,7 +248,6 @@ async def websocket_endpoint(websocket: WebSocket) -> None:
     if identidad.debe_cambiar_password:
         await websocket.close(code=CIERRE_PASSWORD_TEMPORAL)
         return
-    await websocket.accept()
     conexion = Conexion(
         websocket=websocket,
         dispositivo_id=identidad.dispositivo_id,
