@@ -641,3 +641,23 @@ está cubierto por una prueba real con Room en memoria.
 - La espera del PIN usa el reloj de pared: un cambio manual del reloj del equipo
   puede acortarla. Solo protege la interfaz local (no la autoridad ni la cola);
   se probará en un dispositivo físico.
+
+## Reinicio de la app y antirrebote de cámara (AC-18, AC-11) — 2026-12-08
+
+Dos AC que estaban en «Parcial» por depender de prueba manual ahora tienen prueba
+automática real; solo queda repetirlas en un teléfono físico.
+
+- **AC-18.** `ReinicioTest` usa Room en archivo (no en memoria): inicia sesión,
+  activa, registra una venta offline y cierra la base; al reabrirla comprueba que
+  siguen la operación con el mismo ID, la venta, el stock proyectado, el contador
+  de venta y la época, y que la sincronización termina confirmando.
+- **AC-11.** `FiltroEscaneoTest` cubre el antirrebote: un código se emite al
+  entrar en el encuadre, no se repite mientras sigue visible, tolera un parpadeo
+  y solo vuelve a emitirse tras desaparecer; varios códigos son independientes.
+  La lectura real con la cámara queda para el dispositivo.
+
+### Pruebas (reales, 2026-12-08)
+
+| Comando | Resultado |
+|---|---|
+| Android `./gradlew :app:testDebugUnitTest` | 114 pruebas, 0 fallos, 1 omitida (e2e) |

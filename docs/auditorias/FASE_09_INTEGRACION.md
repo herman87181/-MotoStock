@@ -24,7 +24,7 @@ Ningún estado se basa en simulaciones presentadas como evidencia.
 | `make desktop-e2e` (uvicorn + base `_test`) | 2/2 pasadas, repetido 2 veces |
 | `scripts/carga_local.sh` (10 000 SKU) | ver §3 |
 | `make backend-openapi` | `contracts/openapi.json` sin cambios respecto a la app |
-| `./gradlew :app:testDebugUnitTest` (Android) | 113 pruebas, 0 fallos, 1 omitida (e2e sin `MOTOSTOCK_E2E_URL`) |
+| `./gradlew :app:testDebugUnitTest` (Android) | 114 pruebas, 0 fallos, 1 omitida (e2e sin `MOTOSTOCK_E2E_URL`) |
 | `scripts/android_e2e.sh` (Android contra uvicorn + `_test`) | 1/1 pasada, incluida la vinculación QR y el WebSocket real del lector móvil |
 | `./gradlew :app:lintDebug` / `assembleDebug` | 0 errores, 5 avisos / APK debug generado |
 
@@ -42,14 +42,14 @@ Ningún estado se basa en simulaciones presentadas como evidencia.
 | AC-08 | Cumple | `test_conteo_parcial_confirma_ajuste`, `test_conteo_cancelado_no_cambia_stock`, `test_conteo_se_rebasa_al_volver_a_contar_y_ajuste_determinista`; e2e de escritorio con conteo parcial confirmado. |
 | AC-09 | Parcial | `test_alertas_de_stock`; panel en Inicio; notificaciones locales en Android (`AlertasStock`). Falta probar el permiso denegado en dispositivo. |
 | AC-10 | Cumple | `test_venta_con_descuento_y_pago_mixto`, `test_pagos_no_cuadran`, vectores de reparto de descuento. |
-| AC-11 | Parcial | No vender inactivo y acumulación en carrito: servidor y POS de escritorio. Cámara fija sin duplicar: Android, §4. |
+| AC-11 | Cumple (falta cámara física) | No vender inactivo y acumulación en carrito: servidor y POS de escritorio. Cámara fija sin duplicar: `FiltroEscaneoTest` (antirrebote por desaparición, no por temporizador); falta probarlo con la cámara de un teléfono. |
 | AC-12 | Cumple | `test_ac12_precio_historico_y_reconfirmacion` (`PRECIO_CAMBIADO`, precio histórico intacto). |
 | AC-13 | Cumple | `test_ventas_simultaneas_no_sobrevenden`, `test_ac13_rollback_inducido_no_deja_venta_parcial` (fallo inducido en el cursor: sin venta, pagos, recibo ni cambio de stock/cursor). |
 | AC-14 | Cumple | `test_misma_clave_simultanea_produce_un_solo_efecto`, `test_misma_clave_con_contenido_distinto_se_rechaza`, `test_push_con_generacion_obsoleta_no_consume_secuencia_y_reenvio_devuelve_recibo`. |
 | AC-15 | Cumple | `test_devoluciones_parciales_acumuladas_cuadran_con_el_total`, `test_devolucion_separa_aptas_y_danadas_de_una_linea`, `test_devoluciones_simultaneas_de_una_linea_no_reembolsan_de_mas`; fórmula idéntica en Dart (vectores) y e2e de devolución parcial. |
 | AC-16 | Cumple | `test_devolucion_parcial_y_anulacion`, `test_anulacion_debe_cubrir_todas_las_unidades_pendientes`, `test_anulacion_tras_devolucion_parcial_exige_completar_el_saldo`; ventas no borrables (`test_rol_runtime_no_puede_borrar_ventas_ni_recibos`). |
 | AC-17 | Cumple | `test_reporte_ventas_diarias_y_reembolso_de_otro_dia`, `test_reporte_cuenta_ventas_anuladas`, `test_reporte_dia_sin_ventas`. |
-| AC-18 | Parcial | Android con Room y cola (`SincronizacionTest`) y E2E real. Falta el reinicio de la app en dispositivo. |
+| AC-18 | Cumple (falta dispositivo) | `ReinicioTest` con Room en archivo: tras cerrar y abrir, conserva cola, stock proyectado, venta, contador y época, y reanuda la sincronización con el mismo ID. Falta repetirlo en un teléfono físico. |
 | AC-19 | Parcial (falta PIN en físico) | Servidor: `test_logout_movil_con_permiso_offline_bloqueado`, `test_logout_pc_conserva_control_y_movil_con_permiso_no_sale`. Móvil: `refreshExpiradoConservaLaColaYLaVentaLocal` (401 no borra cola ni venta; el reenvío usa el mismo ID) y `PinLocalTest` (hash, espera creciente, bloqueo por inactividad). El PIN usa reloj de pared: un cambio manual del reloj puede acortar la espera; es un riesgo aceptado y se prueba en dispositivo. |
 | AC-20 | Cumple (servidor) | `test_secuencia_y_tipo_invalido`, `test_conflicto_abierto_bloquea_secuencias_posteriores`, `test_push_mal_formado_queda_en_conflicto_y_no_da_500`, resolución por tipo (ADR-0002). |
 | AC-21 | Cumple (servidor) | `test_push_pull_y_recibo_idempotente`, `test_conflicto_por_venta_reenviada_se_vincula_a_su_recibo`, e2e de venta incierta en escritorio. Crash del cliente entre aplicar y avanzar cursor: §4. |
