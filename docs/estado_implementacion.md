@@ -436,7 +436,7 @@ Estado al cerrar la sesión de Claude Code. Todo está commiteado en local; no s
 2. Windows: build, instalación limpia y smoke. Los tokens del escritorio se guardan sin cifrar en Windows (F9-10).
 3. ~~Hacer el E2E del WebSocket móvil contra el backend real (hoy solo hay pruebas con un servidor simulado).~~ **Resuelto el 2026-12-08**: ver «WebSocket móvil contra el backend real» al final.
 4. ~~UI de conteo: avisar si el stock cambió desde que se inició el conteo (F9-11, decisión H-22).~~ **Resuelto el 2026-12-08**: ver «Aviso de stock cambiado en el conteo» al final.
-5. Riesgos abiertos de Android, listados al final de `mobile/INFORME_FASE_5.md`: espera del PIN con reloj de pared, orden de las operaciones reselladas, ediciones optimistas pisadas por un snapshot.
+5. Riesgos abiertos de Android, listados al final de `mobile/INFORME_FASE_5.md`: espera del PIN con reloj de pared (AC-19, riesgo aceptado), orden de las operaciones reselladas y ediciones optimistas pisadas por un snapshot. El reinicio de la app (AC-18), la cola con refresh vencido (AC-19), la retención de 30 días (AC-30) y el antirrebote de cámara (AC-11) ya tienen prueba automática; falta el dispositivo físico.
 6. Fase 10 (despliegue en Render/Supabase, backups, AC-32): **solo con autorización explícita del propietario**.
 
 Reglas prácticas:
