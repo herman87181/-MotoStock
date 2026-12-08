@@ -81,8 +81,7 @@ class _PantallaPosState extends State<PantallaPos> {
     super.dispose();
   }
 
-  int get _subtotal =>
-      _items.fold(0, (total, item) => total + item.subtotal);
+  int get _subtotal => _items.fold(0, (total, item) => total + item.subtotal);
 
   int get _descuentoCentimos => centimosDesdeTexto(_descuento.text) ?? 0;
 
@@ -91,7 +90,8 @@ class _PantallaPosState extends State<PantallaPos> {
     return total < 0 ? 0 : total;
   }
 
-  int get _pagado => _pagos.fold(0, (total, pago) => total + pago.importeCentimos);
+  int get _pagado =>
+      _pagos.fold(0, (total, pago) => total + pago.importeCentimos);
 
   int get _restante => _total - _pagado;
 
@@ -152,7 +152,8 @@ class _PantallaPosState extends State<PantallaPos> {
     return null;
   }
 
-  void _agregar(Producto producto) {    if (producto.stockActual <= 0) {
+  void _agregar(Producto producto) {
+    if (producto.stockActual <= 0) {
       setState(() => _error = 'Sin stock disponible para ${producto.nombre}.');
       return;
     }
@@ -499,11 +500,7 @@ class _PantallaPosState extends State<PantallaPos> {
               if (ancho < 980) {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    izquierda,
-                    const SizedBox(height: 16),
-                    derecha,
-                  ],
+                  children: [izquierda, const SizedBox(height: 16), derecha],
                 );
               }
               return Row(
@@ -744,8 +741,7 @@ class _PanelCarrito extends StatelessWidget {
                               ),
                             ),
                             IconButton(
-                              onPressed: () =>
-                                  alCambiarCantidad(item, -1),
+                              onPressed: () => alCambiarCantidad(item, -1),
                               icon: const Icon(Icons.remove_circle_outline),
                               tooltip: 'Quitar una unidad',
                             ),
@@ -946,9 +942,7 @@ class _PanelCobro extends StatelessWidget {
                 )
               : const Icon(Icons.check_circle_outline),
           label: Text(
-            registrando
-                ? 'Registrando…'
-                : 'Confirmar venta · ${soles(total)}',
+            registrando ? 'Registrando…' : 'Confirmar venta · ${soles(total)}',
           ),
         ),
         const SizedBox(height: 8),
@@ -970,7 +964,12 @@ class _PanelCobro extends StatelessWidget {
     );
   }
 
-  Widget _fila(String etiqueta, String valor, {bool fuerte = false, Color? color}) {
+  Widget _fila(
+    String etiqueta,
+    String valor, {
+    bool fuerte = false,
+    Color? color,
+  }) {
     return Row(
       children: [
         Expanded(

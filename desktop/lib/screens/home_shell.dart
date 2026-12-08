@@ -117,18 +117,21 @@ class _PantallaPrincipalState extends State<PantallaPrincipal> {
                       },
                     ),
                     Expanded(
-                      child: IndexedStack(index: _indice, children: [
-                        PantallaInicio(
-                          state: estado,
-                          alNavegar: _seleccionar,
-                        ),
-                        PantallaPos(state: estado),
-                        PantallaCatalogo(state: estado),
-                        PantallaVentas(state: estado),
-                        PantallaInventario(state: estado),
-                        PantallaControl(state: estado),
-                        PantallaConfiguracion(state: estado),
-                      ]),
+                      child: IndexedStack(
+                        index: _indice,
+                        children: [
+                          PantallaInicio(
+                            state: estado,
+                            alNavegar: _seleccionar,
+                          ),
+                          PantallaPos(state: estado),
+                          PantallaCatalogo(state: estado),
+                          PantallaVentas(state: estado),
+                          PantallaInventario(state: estado),
+                          PantallaControl(state: estado),
+                          PantallaConfiguracion(state: estado),
+                        ],
+                      ),
                     ),
                     if (compacto)
                       NavigationBar(
@@ -353,9 +356,8 @@ class _Encabezado extends StatelessWidget {
           Expanded(
             child: Text(
               estado.configuracion?.nombreNegocio ?? 'MotoStock',
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
+              style: Theme.of(context).textTheme.titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w700),
               overflow: TextOverflow.ellipsis,
             ),
           ),
@@ -406,10 +408,7 @@ class _Encabezado extends StatelessWidget {
                 ),
               ),
               const PopupMenuDivider(),
-              const PopupMenuItem(
-                value: 'salir',
-                child: Text('Cerrar sesión'),
-              ),
+              const PopupMenuItem(value: 'salir', child: Text('Cerrar sesión')),
               const PopupMenuItem(
                 value: 'local',
                 child: Text('Salir solo en esta PC'),

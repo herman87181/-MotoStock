@@ -52,30 +52,30 @@ void main() {
     if (await temporal.exists()) await temporal.delete(recursive: true);
   });
 
-  test('persiste la venta antes de enviarla y la cierra al confirmar', () async {
-    VentaPendiente? enDiscoAlEnviar;
-    final diario = DiarioVentas(
-      almacen: almacen,
-      enviar: (pendiente) async {
-        enDiscoAlEnviar = VentaPendiente.desde(await almacen.leer());
-        return ventaJson(pendiente.ventaId);
-      },
-    );
+  test(
+    'persiste la venta antes de enviarla y la cierra al confirmar',
+    () async {
+      VentaPendiente? enDiscoAlEnviar;
+      final diario = DiarioVentas(
+        almacen: almacen,
+        enviar: (pendiente) async {
+          enDiscoAlEnviar = VentaPendiente.desde(await almacen.leer());
+          return ventaJson(pendiente.ventaId);
+        },
+      );
 
-    final resultado = await diario.confirmar(
-      cuerpo: cuerpoBase,
-      versionControl: 4,
-    );
+      final resultado = await diario.confirmar(
+        cuerpo: cuerpoBase,
+        versionControl: 4,
+      );
 
-    expect(enDiscoAlEnviar, isNotNull);
-    expect(enDiscoAlEnviar!.versionControl, 4);
-    expect(resultado, isA<VentaConfirmada>());
-    expect(
-      (resultado as VentaConfirmada).venta.id,
-      enDiscoAlEnviar!.ventaId,
-    );
-    expect(await diario.pendiente(), isNull);
-  });
+      expect(enDiscoAlEnviar, isNotNull);
+      expect(enDiscoAlEnviar!.versionControl, 4);
+      expect(resultado, isA<VentaConfirmada>());
+      expect((resultado as VentaConfirmada).venta.id, enDiscoAlEnviar!.ventaId);
+      expect(await diario.pendiente(), isNull);
+    },
+  );
 
   test('respuesta incierta conserva la venta y la verificación reenvía '
       'exactamente la misma operación', () async {

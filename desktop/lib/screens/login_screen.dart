@@ -137,11 +137,7 @@ class _Marca extends StatelessWidget {
         children: [
           Row(
             children: [
-              const Icon(
-                Icons.two_wheeler,
-                color: Colors.white,
-                size: 34,
-              ),
+              const Icon(Icons.two_wheeler, color: Colors.white, size: 34),
               const SizedBox(width: 12),
               Text(
                 'MotoStock',
@@ -257,9 +253,8 @@ class _Formulario extends StatelessWidget {
         children: [
           Text(
             'Iniciar sesión',
-            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-              fontWeight: FontWeight.w800,
-            ),
+            style: Theme.of(context).textTheme.headlineSmall
+                ?.copyWith(fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: 6),
           const Text(
@@ -275,8 +270,7 @@ class _Formulario extends StatelessWidget {
               labelText: 'Usuario',
               prefixIcon: Icon(Icons.person_outline),
             ),
-            validator: (valor) =>
-                (valor == null || valor.trim().isEmpty)
+            validator: (valor) => (valor == null || valor.trim().isEmpty)
                 ? 'Escribe tu usuario'
                 : null,
           ),
@@ -311,17 +305,14 @@ class _Formulario extends StatelessWidget {
               labelText: 'Nombre de esta PC',
               prefixIcon: Icon(Icons.computer_outlined),
             ),
-            validator: (valor) =>
-                (valor == null || valor.trim().isEmpty)
+            validator: (valor) => (valor == null || valor.trim().isEmpty)
                 ? 'Identifica esta PC'
                 : null,
           ),
           const SizedBox(height: 10),
           TextButton.icon(
             onPressed: alCambiarAvanzado,
-            icon: Icon(
-              mostrarAvanzado ? Icons.expand_less : Icons.expand_more,
-            ),
+            icon: Icon(mostrarAvanzado ? Icons.expand_less : Icons.expand_more),
             label: const Text('Configuración de conexión'),
           ),
           if (mostrarAvanzado) ...[

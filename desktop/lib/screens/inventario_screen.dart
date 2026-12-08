@@ -441,7 +441,9 @@ class _DetalleInventario extends StatelessWidget {
                 children: [
                   for (final tipo in TipoMovimiento.values)
                     OutlinedButton.icon(
-                      onPressed: autoridad && (item.activo || tipo != TipoMovimiento.entrada)
+                      onPressed:
+                          autoridad &&
+                              (item.activo || tipo != TipoMovimiento.entrada)
                           ? () => alRegistrar(tipo)
                           : null,
                       icon: Icon(tipo.icono),
@@ -479,7 +481,9 @@ class _DetalleInventario extends StatelessWidget {
                               ? verdeMotoStock
                               : const Color(0xFF9B1C1C),
                         ),
-                        title: Text(etiquetaOperacion(movimiento.tipoOperacion)),
+                        title: Text(
+                          etiquetaOperacion(movimiento.tipoOperacion),
+                        ),
                         subtitle: Text(
                           [
                             formato.format(movimiento.creadoEn.toLocal()),

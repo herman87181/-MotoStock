@@ -7,8 +7,7 @@ int _entero(dynamic valor) {
   return int.parse(valor.toString());
 }
 
-int? _enteroOpcional(dynamic valor) =>
-    valor == null ? null : _entero(valor);
+int? _enteroOpcional(dynamic valor) => valor == null ? null : _entero(valor);
 
 String _texto(dynamic valor) => valor?.toString() ?? '';
 
@@ -63,7 +62,6 @@ int? centimosDesdeTexto(String texto) {
   final decimales = int.parse(decimalTexto.padRight(2, '0'));
   return entero * 100 + decimales;
 }
-
 
 class Usuario {
   Usuario({
@@ -333,8 +331,7 @@ class Producto {
   final List<Codigo> codigos;
 
   bool get stockBajo =>
-      stockActual == 0 ||
-      (stockMinimo != null && stockActual <= stockMinimo!);
+      stockActual == 0 || (stockMinimo != null && stockActual <= stockMinimo!);
 
   factory Producto.desde(dynamic json) {
     final mapa = _mapa(json);

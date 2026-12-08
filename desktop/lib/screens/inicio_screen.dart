@@ -128,7 +128,8 @@ class _PantallaInicioState extends State<PantallaInicio> {
               _Metrica(
                 titulo: 'Neto del día',
                 valor: soles(reporte.netoCentimos),
-                detalle: 'Cobrado ${soles(reporte.cobradoCentimos)} · '
+                detalle:
+                    'Cobrado ${soles(reporte.cobradoCentimos)} · '
                     'Reembolsado ${soles(reporte.reembolsadoCentimos)}',
                 destacado: true,
                 icono: Icons.payments_outlined,
@@ -204,11 +205,7 @@ class _PantallaInicioState extends State<PantallaInicio> {
               if (ancho < 900) {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    izquierda,
-                    const SizedBox(height: 14),
-                    derecha,
-                  ],
+                  children: [izquierda, const SizedBox(height: 14), derecha],
                 );
               }
               return Row(

@@ -38,7 +38,8 @@ class ApiException implements Exception {
         status: status,
         codigo: (error['codigo'] ?? 'ERROR').toString(),
         mensaje: (error['mensaje'] ?? 'Ocurrió un error.').toString(),
-        detalles: (error['detalles'] as Map?)?.cast<String, dynamic>() ?? const {},
+        detalles:
+            (error['detalles'] as Map?)?.cast<String, dynamic>() ?? const {},
       );
     }
     if (cuerpo is Map && cuerpo['detail'] != null) {

@@ -66,7 +66,11 @@ class _PantallaConfiguracionState extends State<PantallaConfiguracion> {
   Future<void> _guardarNombre() async {
     final nombre = _nombre.text.trim();
     if (nombre.isEmpty) {
-      mostrarSnack(context, 'El nombre del negocio es obligatorio.', error: true);
+      mostrarSnack(
+        context,
+        'El nombre del negocio es obligatorio.',
+        error: true,
+      );
       return;
     }
     setState(() => _guardandoNombre = true);
@@ -122,9 +126,8 @@ class _PantallaConfiguracionState extends State<PantallaConfiguracion> {
             children: [
               Text(
                 'Configuración',
-                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w800,
-                ),
+                style: Theme.of(context).textTheme.headlineSmall
+                    ?.copyWith(fontWeight: FontWeight.w800),
               ),
               const Text(
                 'Datos del negocio y de tu sesión.',

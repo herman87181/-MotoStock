@@ -35,48 +35,59 @@ void main() {
     );
 
     final cabeceras = recibidas.first.headers;
-    expect(cabeceras['Idempotency-Key'], '3f1c4e2a-0000-4000-8000-000000000001');
+    expect(
+      cabeceras['Idempotency-Key'],
+      '3f1c4e2a-0000-4000-8000-000000000001',
+    );
     expect(cabeceras['X-Control-Version'], '5');
     // ADR-0004: toda mutación comercial lleva la generación del servidor.
     expect(cabeceras['X-Generacion-Servidor'], 'generacion-vigente');
-    expect(recibidas.last.headers['X-Generacion-Servidor'], 'generacion-del-diario');
+    expect(
+      recibidas.last.headers['X-Generacion-Servidor'],
+      'generacion-del-diario',
+    );
   });
 
   test('tras renovar la sesión reintenta con la misma clave', () async {
     final claves = <String?>[];
     var primera = true;
-    final cliente = ApiClient(
-      baseUrl: 'http://api.prueba/api/v1',
-      cliente: MockClient((peticion) async {
-        if (peticion.url.path.endsWith('/auth/refresh')) {
-          return http.Response(
-            jsonEncode({
-              'access_token': 'nuevo',
-              'refresh_token': 'nuevo-refresh',
-              'expiracion': '2026-12-07T23:00:00Z',
-              'usuario': {'id': 'u', 'nombre_usuario': 'dueno'},
-              'dispositivo': {'id': 'd', 'nombre': 'PC', 'tipo': 'DESKTOP'},
-              'control': {
-                'estado': 'DESKTOP_ACTIVE',
-                'dispositivo_autorizado_id': 'd',
-                'version_control': 3,
-                'generacion_servidor': 'g',
-                'ultimo_cursor': 0,
-              },
+    final cliente =
+        ApiClient(
+            baseUrl: 'http://api.prueba/api/v1',
+            cliente: MockClient((peticion) async {
+              if (peticion.url.path.endsWith('/auth/refresh')) {
+                return http.Response(
+                  jsonEncode({
+                    'access_token': 'nuevo',
+                    'refresh_token': 'nuevo-refresh',
+                    'expiracion': '2026-12-07T23:00:00Z',
+                    'usuario': {'id': 'u', 'nombre_usuario': 'dueno'},
+                    'dispositivo': {
+                      'id': 'd',
+                      'nombre': 'PC',
+                      'tipo': 'DESKTOP',
+                    },
+                    'control': {
+                      'estado': 'DESKTOP_ACTIVE',
+                      'dispositivo_autorizado_id': 'd',
+                      'version_control': 3,
+                      'generacion_servidor': 'g',
+                      'ultimo_cursor': 0,
+                    },
+                  }),
+                  200,
+                );
+              }
+              claves.add(peticion.headers['Idempotency-Key']);
+              if (primera) {
+                primera = false;
+                return http.Response('', 401);
+              }
+              return http.Response('{"ok":true}', 200);
             }),
-            200,
-          );
-        }
-        claves.add(peticion.headers['Idempotency-Key']);
-        if (primera) {
-          primera = false;
-          return http.Response('', 401);
-        }
-        return http.Response('{"ok":true}', 200);
-      }),
-    )
-      ..accessToken = 'viejo'
-      ..refreshToken = 'refresh';
+          )
+          ..accessToken = 'viejo'
+          ..refreshToken = 'refresh';
 
     await cliente.post('/ventas', comercial: true, body: {'id': 'x'});
 
@@ -86,21 +97,25 @@ void main() {
 
   test('varias peticiones con 401 comparten una sola renovación', () async {
     var renovaciones = 0;
-    final cliente = ApiClient(
-      baseUrl: 'http://api.prueba/api/v1',
-      cliente: MockClient((peticion) async {
-        if (peticion.url.path.endsWith('/auth/refresh')) {
-          renovaciones++;
-          await Future<void>.delayed(const Duration(milliseconds: 20));
-          return http.Response(jsonEncode(_sesionJson('nuevo')), 200);
-        }
-        final autorizado =
-            peticion.headers['Authorization'] == 'Bearer nuevo';
-        return http.Response(autorizado ? '{"ok":true}' : '', autorizado ? 200 : 401);
-      }),
-    )
-      ..accessToken = 'viejo'
-      ..refreshToken = 'refresh';
+    final cliente =
+        ApiClient(
+            baseUrl: 'http://api.prueba/api/v1',
+            cliente: MockClient((peticion) async {
+              if (peticion.url.path.endsWith('/auth/refresh')) {
+                renovaciones++;
+                await Future<void>.delayed(const Duration(milliseconds: 20));
+                return http.Response(jsonEncode(_sesionJson('nuevo')), 200);
+              }
+              final autorizado =
+                  peticion.headers['Authorization'] == 'Bearer nuevo';
+              return http.Response(
+                autorizado ? '{"ok":true}' : '',
+                autorizado ? 200 : 401,
+              );
+            }),
+          )
+          ..accessToken = 'viejo'
+          ..refreshToken = 'refresh';
 
     await Future.wait([
       cliente.get('/productos'),

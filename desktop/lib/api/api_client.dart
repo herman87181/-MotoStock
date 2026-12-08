@@ -109,10 +109,7 @@ class ApiClient {
       headers: _cabeceras(auth: true),
     );
     if (respuesta.statusCode == 401 && await _refrescar()) {
-      respuesta = await _http.get(
-        _uri(path),
-        headers: _cabeceras(auth: true),
-      );
+      respuesta = await _http.get(_uri(path), headers: _cabeceras(auth: true));
     }
     if (respuesta.statusCode >= 400) {
       throw ApiException.desde(
@@ -127,10 +124,7 @@ class ApiClient {
     await _asegurarToken();
     Future<http.Response> enviar() => _http.post(
       _uri(path),
-      headers: {
-        ..._cabeceras(auth: true),
-        'Content-Type': 'application/json',
-      },
+      headers: {..._cabeceras(auth: true), 'Content-Type': 'application/json'},
       body: jsonEncode(body ?? const <String, dynamic>{}),
     );
     var respuesta = await enviar();

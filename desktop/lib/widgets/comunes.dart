@@ -184,10 +184,7 @@ class Dato extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          etiqueta,
-          style: const TextStyle(fontSize: 12, color: textoSuave),
-        ),
+        Text(etiqueta, style: const TextStyle(fontSize: 12, color: textoSuave)),
         const SizedBox(height: 2),
         Text(
           valor,
@@ -222,11 +219,7 @@ class Cargando extends StatelessWidget {
 }
 
 class Aviso extends StatelessWidget {
-  const Aviso({
-    super.key,
-    required this.texto,
-    this.esError = false,
-  });
+  const Aviso({super.key, required this.texto, this.esError = false});
 
   final String texto;
   final bool esError;

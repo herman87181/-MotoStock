@@ -72,19 +72,13 @@ class _PantallaCatalogoState extends State<PantallaCatalogo> {
 
   Future<void> _nuevoProducto() async {
     if (_categorias.isEmpty) {
-      mostrarSnack(
-        context,
-        'Primero crea una categoría.',
-        error: true,
-      );
+      mostrarSnack(context, 'Primero crea una categoría.', error: true);
       return;
     }
     final creado = await showDialog<bool>(
       context: context,
-      builder: (contexto) => _DialogoProducto(
-        state: widget.state,
-        categorias: _categorias,
-      ),
+      builder: (contexto) =>
+          _DialogoProducto(state: widget.state, categorias: _categorias),
     );
     if (creado == true) await _cargar();
   }
@@ -136,15 +130,17 @@ class _PantallaCatalogoState extends State<PantallaCatalogo> {
   Future<void> _etiquetas(Producto producto) async {
     final codigos = producto.codigos.where((c) => c.activo).toList();
     if (codigos.isEmpty) {
-      mostrarSnack(context, 'El producto no tiene códigos activos.', error: true);
+      mostrarSnack(
+        context,
+        'El producto no tiene códigos activos.',
+        error: true,
+      );
       return;
     }
     final resultado = await showDialog<int>(
       context: context,
-      builder: (contexto) => _DialogoEtiquetas(
-        producto: producto,
-        codigos: codigos,
-      ),
+      builder: (contexto) =>
+          _DialogoEtiquetas(producto: producto, codigos: codigos),
     );
     if (resultado == null || resultado <= 0) return;
     try {
@@ -229,9 +225,7 @@ class _PantallaCatalogoState extends State<PantallaCatalogo> {
                   width: 220,
                   child: DropdownButtonFormField<String?>(
                     initialValue: _categoriaId,
-                    decoration: const InputDecoration(
-                      labelText: 'Categoría',
-                    ),
+                    decoration: const InputDecoration(labelText: 'Categoría'),
                     items: [
                       const DropdownMenuItem<String?>(
                         value: null,
@@ -497,9 +491,7 @@ class _DialogoProductoState extends State<_DialogoProducto> {
     _parte = TextEditingController(text: producto?.numeroParte ?? '');
     _descripcion = TextEditingController(text: producto?.descripcion ?? '');
     _precio = TextEditingController(
-      text: producto == null
-          ? ''
-          : solesEditable(producto.precioVentaCentimos),
+      text: producto == null ? '' : solesEditable(producto.precioVentaCentimos),
     );
     _stock = TextEditingController(text: '0');
     _minimo = TextEditingController(
@@ -616,9 +608,7 @@ class _DialogoProductoState extends State<_DialogoProducto> {
                     Expanded(
                       child: TextFormField(
                         controller: _marca,
-                        decoration: const InputDecoration(
-                          labelText: 'Marca',
-                        ),
+                        decoration: const InputDecoration(labelText: 'Marca'),
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -636,9 +626,7 @@ class _DialogoProductoState extends State<_DialogoProducto> {
                 TextFormField(
                   controller: _descripcion,
                   maxLines: 2,
-                  decoration: const InputDecoration(
-                    labelText: 'Descripción',
-                  ),
+                  decoration: const InputDecoration(labelText: 'Descripción'),
                 ),
                 const SizedBox(height: 12),
                 Row(

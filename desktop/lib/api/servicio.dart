@@ -153,17 +153,21 @@ class Servicio {
     String? descripcion,
     int? stockMinimo,
   }) async {
-    final cambios = <String, dynamic>{
-      'version_esperada': producto.version,
-    };
+    final cambios = <String, dynamic>{'version_esperada': producto.version};
     if (nombre != null) cambios['nombre'] = nombre;
-    if (precioCentimos != null) cambios['precio_venta_centimos'] = precioCentimos;
+    if (precioCentimos != null) {
+      cambios['precio_venta_centimos'] = precioCentimos;
+    }
     if (marca != null) cambios['marca'] = marca;
     if (numeroParte != null) cambios['numero_parte'] = numeroParte;
     if (descripcion != null) cambios['descripcion'] = descripcion;
     if (stockMinimo != null) cambios['stock_minimo'] = stockMinimo;
     return Producto.desde(
-      await api.patch('/productos/${producto.id}', comercial: true, body: cambios),
+      await api.patch(
+        '/productos/${producto.id}',
+        comercial: true,
+        body: cambios,
+      ),
     );
   }
 
@@ -375,7 +379,9 @@ class Servicio {
   }
 
   Future<TokenVinculacion> crearTokenVinculacion() async =>
-      TokenVinculacion.desde(await api.post('/dispositivos/vinculaciones/token'));
+      TokenVinculacion.desde(
+        await api.post('/dispositivos/vinculaciones/token'),
+      );
 
   Future<Vinculacion?> vinculacionActual() async {
     final cuerpo = await api.get('/dispositivos/vinculaciones');

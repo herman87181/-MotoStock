@@ -82,7 +82,11 @@ void main() {
       ],
       descuentoCentimos: 100,
       pagos: [
-        {'metodo': 'EFECTIVO', 'importe_centimos': 7000, 'recibido_centimos': 10000},
+        {
+          'metodo': 'EFECTIVO',
+          'importe_centimos': 7000,
+          'recibido_centimos': 10000,
+        },
       ],
     );
 
@@ -100,16 +104,23 @@ void main() {
     expect(venta.descuentoCentimos, 100);
     expect(venta.pagos.single.vueltoCentimos, 3000);
 
-    final inventario = await servicio.inventario(buscar: 'Pastilla de freno $sufijo');
+    final inventario = await servicio.inventario(
+      buscar: 'Pastilla de freno $sufijo',
+    );
     expect(inventario.single.stockActual, 3, reason: 'una sola venta aplicada');
 
     final kardex = await servicio.kardex(producto.id);
-    expect(kardex.map((k) => k.tipoOperacion), containsAll(['STOCK_INICIAL', 'VENTA']));
+    expect(
+      kardex.map((k) => k.tipoOperacion),
+      containsAll(['STOCK_INICIAL', 'VENTA']),
+    );
     expect(kardex.where((k) => k.tipoOperacion == 'VENTA'), hasLength(1));
 
     // Movimientos manuales desde la pantalla de inventario.
     await servicio.registrarEntrada(productoId: producto.id, cantidad: 4);
-    final trasEntrada = (await servicio.inventario(buscar: 'Pastilla de freno $sufijo')).single;
+    final trasEntrada = (await servicio.inventario(
+      buscar: 'Pastilla de freno $sufijo',
+    )).single;
     expect(trasEntrada.stockActual, 7);
     await servicio.registrarAjuste(
       productoId: producto.id,
@@ -117,7 +128,9 @@ void main() {
       versionStock: trasEntrada.versionStock,
       motivo: 'Conteo físico e2e',
     );
-    final trasAjuste = (await servicio.inventario(buscar: 'Pastilla de freno $sufijo')).single;
+    final trasAjuste = (await servicio.inventario(
+      buscar: 'Pastilla de freno $sufijo',
+    )).single;
     expect(trasAjuste.stockActual, 6);
   }, skip: omitir);
 }

@@ -314,7 +314,8 @@ class _TarjetaAutoridad extends StatelessWidget {
     final puedeActivar =
         soyDestino && transferencia?.etapa == 'ORIGEN_LIBERADO';
     final movilTieneAutoridad = control.estado == 'MOBILE_ACTIVE';
-    final puedeCancelar = enTransferencia &&
+    final puedeCancelar =
+        enTransferencia &&
         transferencia?.origenId == propio &&
         transferencia?.etapa == 'PREPARANDO_DESTINO';
     final sinAsignar = control.estado == 'UNASSIGNED';
@@ -345,7 +346,10 @@ class _TarjetaAutoridad extends StatelessWidget {
                         control.dispositivoAutorizadoId,
                       ),
               ),
-              Dato(etiqueta: 'Versión de control', valor: '${control.versionControl}'),
+              Dato(
+                etiqueta: 'Versión de control',
+                valor: '${control.versionControl}',
+              ),
             ],
           ),
           const SizedBox(height: 14),
@@ -367,7 +371,10 @@ class _TarjetaAutoridad extends StatelessWidget {
             const Aviso(
               texto: 'No hay un dispositivo con autoridad comercial asignada.',
             ),
-          if (movilTieneAutoridad || puedeActivar || puedeCancelar || sinAsignar) ...[
+          if (movilTieneAutoridad ||
+              puedeActivar ||
+              puedeCancelar ||
+              sinAsignar) ...[
             const SizedBox(height: 14),
             Wrap(
               spacing: 10,
@@ -444,7 +451,9 @@ class _TarjetaDispositivos extends StatelessWidget {
                     subtitle: Text(
                       [
                         dispositivo.tipo == 'MOBILE' ? 'Móvil' : 'PC',
-                        dispositivo.activo ? dispositivo.estadoConexion : 'Revocado',
+                        dispositivo.activo
+                            ? dispositivo.estadoConexion
+                            : 'Revocado',
                         if (dispositivo.id == autorizado) 'Con autoridad',
                       ].join(' · '),
                     ),

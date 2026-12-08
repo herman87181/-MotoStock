@@ -86,7 +86,10 @@ class _PantallaVentasState extends State<PantallaVentas> {
   Future<void> _comprobante(Venta venta) async {
     try {
       final bytes = await widget.state.servicio.comprobantePdf(venta.id);
-      final ruta = await guardarBytes('comprobante-${venta.codigoVenta}.pdf', bytes);
+      final ruta = await guardarBytes(
+        'comprobante-${venta.codigoVenta}.pdf',
+        bytes,
+      );
       if (mounted) mostrarSnack(context, 'Comprobante guardado en $ruta');
     } catch (error) {
       if (mounted) mostrarSnack(context, mensajeDeError(error), error: true);
@@ -108,15 +111,17 @@ class _PantallaVentasState extends State<PantallaVentas> {
         venta: venta,
         motivo: 'Anulación solicitada desde escritorio',
       );
-      await _abrir(VentaResumen(
-        id: venta.id,
-        codigoVenta: venta.codigoVenta,
-        fecha: venta.fecha,
-        estado: venta.estado,
-        totalCentimos: venta.totalCentimos,
-        unidades: venta.detalles.fold(0, (t, d) => t + d.cantidad),
-        metodos: const [],
-      ));
+      await _abrir(
+        VentaResumen(
+          id: venta.id,
+          codigoVenta: venta.codigoVenta,
+          fecha: venta.fecha,
+          estado: venta.estado,
+          totalCentimos: venta.totalCentimos,
+          unidades: venta.detalles.fold(0, (t, d) => t + d.cantidad),
+          metodos: const [],
+        ),
+      );
       await _cargar();
       if (mounted) mostrarSnack(context, 'Venta anulada con reembolsos.');
     } catch (error) {
@@ -200,11 +205,7 @@ class _PantallaVentasState extends State<PantallaVentas> {
                 if (restricciones.maxWidth < 980) {
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      lista,
-                      const SizedBox(height: 14),
-                      detalle,
-                    ],
+                    children: [lista, const SizedBox(height: 14), detalle],
                   );
                 }
                 return Row(
@@ -350,7 +351,8 @@ class _DetalleVenta extends StatelessWidget {
     }
     final formato = DateFormat('dd/MM/yyyy HH:mm');
     final puedeAnular =
-        autoridad && (venta!.estado == 'CONFIRMADA' || venta!.estado == 'DEVUELTA_PARCIAL');
+        autoridad &&
+        (venta!.estado == 'CONFIRMADA' || venta!.estado == 'DEVUELTA_PARCIAL');
     return Tarjeta(
       titulo: 'Detalle',
       child: Column(
