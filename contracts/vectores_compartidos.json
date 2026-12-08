@@ -270,6 +270,31 @@
    "codigo": "01234565",
    "formato": "UPC_E",
    "valido": true
+  },
+  {
+   "codigo": "١٢٣٤",
+   "formato": "ITF",
+   "valido": false
+  },
+  {
+   "codigo": "١٢٣٤٥٦٧٨",
+   "formato": "EAN_8",
+   "valido": false
+  },
+  {
+   "codigo": " ABC",
+   "formato": "CODE_128",
+   "valido": false
+  },
+  {
+   "codigo": "ABñ",
+   "formato": "CODE_39",
+   "valido": false
+  },
+  {
+   "codigo": "",
+   "formato": "CODE_128",
+   "valido": false
   }
  ],
  "equivalencias_codigo": [
@@ -297,6 +322,18 @@
    "codigo": "ABC123",
    "variantes": [
     "ABC123"
+   ]
+  },
+  {
+   "codigo": "١٢٣٤٥٦٧٨٩٠١٢",
+   "variantes": [
+    "١٢٣٤٥٦٧٨٩٠١٢"
+   ]
+  },
+  {
+   "codigo": "ABC",
+   "variantes": [
+    "ABC"
    ]
   }
  ]

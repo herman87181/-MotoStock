@@ -261,6 +261,9 @@ class ApiClient {
 
   Future<bool>? _refrescoEnCurso;
 
+  /// Renueva el access token (p. ej. tras un cierre 4401 del WebSocket).
+  Future<bool> renovarSesion() => _refrescar();
+
   /// Una sola renovación a la vez: el servidor trata dos renovaciones
   /// simultáneas del mismo token como reutilización y revoca la sesión.
   Future<bool> _refrescar() {

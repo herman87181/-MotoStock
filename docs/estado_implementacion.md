@@ -263,6 +263,8 @@ del diario (las pruebas no son vacuas).
 
 ### Pendiente de fase 6
 
+> Puntos 1–4 resueltos: ver "Fases 6–8 — Escritorio" al final.
+
 1. Conteo físico (general/parcial) en escritorio; entrada con varios SKU.
 2. Devolución parcial en Historial (hoy solo anulación total).
 3. Atajos de teclado y foco en POS.
@@ -358,3 +360,55 @@ no se anuncia) y aviso de transferencia; logout que cierra la conexión con 4001
   decir, un recurso remoto sin autorización). El móvil muestra la opción manual.
 - `restauracion-nueva-generacion` desde la CLI corre en otro proceso: las conexiones
   abiertas se cierran en la siguiente revalidación (≤ 30 s de tráfico), no al instante.
+
+## Fases 6–8 — Escritorio: pendientes de fase 6, lector remoto, actividad (2026-12-07)
+
+Cierra los pendientes 1–4 de la fase 6 y agrega la parte de escritorio de las fases 7 y 8.
+
+### Cambios
+- **Tiempo real** (`lib/api/tiempo_real.dart`): WebSocket con Bearer en cabecera,
+  `ping` cada 25 s, reconexión con backoff exponencial y jitter, 4401 → renovar
+  token, 4001/4403 → fin de sesión. `AppState` lo arranca tras login/restauración
+  (no con contraseña temporal) y refresca control/datos con los avisos.
+- **Lector remoto en POS** (`lib/state/lector_remoto.dart`, `pos_screen.dart`): una
+  sesión por carrito, deduplicación por `id_evento` (un reintento reenvía el ACK
+  previo y no agrega otra unidad), pausa al perder conexión y reanudación solo con
+  el mismo carrito, `scanner.stop` antes de confirmar la venta y carrito nuevo tras
+  confirmarla. El resolver solo agrega al carrito (ACEPTADO/DESCONOCIDO/INACTIVO/
+  STOCK_INSUFICIENTE); nunca vende ni toca stock.
+- **Atajos POS**: F2 buscar, F4 pago, F6 lector móvil, F9 confirmar, Esc limpiar.
+- **Devolución parcial** (`devolucion_dialog.dart`, `utils/devoluciones.dart`):
+  unidades aptas/dañadas por línea, importe con la fórmula de piso compartida y
+  reembolso exacto; "Anular" solo para ventas sin devoluciones previas.
+- **Entrada con varios SKU** (`entrada_dialog.dart`) y **conteo físico** general o
+  parcial (`conteo_screen.dart`): guardar cantidades, confirmar con motivo y
+  aceptación explícita de no contados, cancelar.
+- **Códigos de barras** en Catálogo (`codigos_dialog.dart`) con validación local
+  (`utils/codigos.dart`) equivalente a `core/codigos.py`.
+- **Actividad** (auditoría de solo lectura) como sección nueva; **cambio de
+  contraseña obligatorio** como pantalla propia (`cambio_password_screen.dart`),
+  con el formulario compartido `widgets/formulario_password.dart`.
+- **Archivo de sesión**: en Linux/macOS se crea con `600` (carpeta `700`) antes de
+  escribir tokens; en Windows queda bajo el perfil del usuario.
+- Backend: ITF exige dígitos ASCII (antes aceptaba dígitos Unicode); vectores
+  compartidos ampliados (Python y Dart los ejecutan).
+
+### Pruebas (reales)
+| Comando | Resultado |
+|---|---|
+| `flutter analyze` | sin hallazgos |
+| `flutter test` | 35 pasadas, 2 omitidas (e2e sin variables) |
+| `make desktop-e2e` (API real, base `_test`), 2 repeticiones | 2/2 pasadas cada vez |
+| `uv run pytest` (backend) | 162 pasadas |
+
+El e2e cubre, contra uvicorn real: venta incierta reintentada, entrada multi-SKU,
+devolución parcial con reembolso calculado en el cliente, conteo parcial confirmado,
+auditoría; y por WebSocket real, PC (`TiempoReal` + `LectorRemoto`) y móvil (socket
+crudo): start/ready/barcode/ack, ACK perdido sin duplicar, aviso `products.updated`
+tras commit y `scanner.stop`.
+
+### Limitaciones
+- No se lanzó la app gráfica ni se hizo prueba manual de pantallas (sin sesión
+  gráfica en este entorno); los widgets nuevos solo pasan `flutter analyze`.
+- Build Windows no verificado (requiere runner Windows).
+- La Actividad filtra por entidad y acción; no por fechas.

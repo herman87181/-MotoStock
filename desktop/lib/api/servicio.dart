@@ -114,6 +114,32 @@ class Servicio {
     return Producto.desde(cuerpo['producto']);
   }
 
+  /// Asocia un código de barras existente (validado igual que el servidor).
+  Future<Codigo> asociarCodigo({
+    required Producto producto,
+    required String codigo,
+    required String formato,
+  }) async => Codigo.desde(
+    await api.post(
+      '/productos/${producto.id}/codigos',
+      comercial: true,
+      body: {
+        'id': nuevoUuid(),
+        'codigo': codigo,
+        'formato': formato,
+        'version_esperada': producto.version,
+      },
+    ),
+  );
+
+  Future<Codigo> desactivarCodigo(Codigo codigo) async => Codigo.desde(
+    await api.post(
+      '/codigos/${codigo.id}/desactivar',
+      comercial: true,
+      body: {'version_esperada': codigo.version},
+    ),
+  );
+
   Future<Producto> crearProducto({
     required String categoriaId,
     required String nombre,
@@ -231,6 +257,115 @@ class Servicio {
           {'producto_id': productoId, 'cantidad': cantidad},
         ],
       },
+    );
+  }
+
+  /// Entrada de mercadería con varios productos en una sola operación.
+  Future<void> registrarEntradaVarios({
+    required List<({String productoId, int cantidad})> lineas,
+    String? proveedor,
+    String? motivo,
+  }) async {
+    await api.post(
+      '/inventario/entradas',
+      comercial: true,
+      body: {
+        'id': nuevoUuid(),
+        'proveedor': proveedor,
+        'motivo': motivo,
+        'productos': [
+          for (final linea in lineas)
+            {'producto_id': linea.productoId, 'cantidad': linea.cantidad},
+        ],
+      },
+    );
+  }
+
+  Future<List<Conteo>> conteos() async {
+    final cuerpo = await api.get('/inventario/conteos', query: {'limite': 50});
+    return (cuerpo['items'] as List).map(Conteo.desde).toList(growable: false);
+  }
+
+  Future<Conteo> conteo(String id) async =>
+      Conteo.desde(await api.get('/inventario/conteos/$id'));
+
+  Future<Conteo> iniciarConteo({
+    required String tipo,
+    List<String> productoIds = const [],
+  }) async => Conteo.desde(
+    await api.post(
+      '/inventario/conteos',
+      comercial: true,
+      body: {
+        'id': nuevoUuid(),
+        'tipo': tipo,
+        if (tipo == 'PARCIAL') 'producto_ids': productoIds,
+      },
+    ),
+  );
+
+  Future<Conteo> guardarConteo({
+    required Conteo conteo,
+    required Map<String, int?> cantidades,
+  }) async => Conteo.desde(
+    await api.patch(
+      '/inventario/conteos/${conteo.id}/detalles',
+      comercial: true,
+      body: {
+        'version_esperada': conteo.version,
+        'detalles': [
+          for (final entrada in cantidades.entries)
+            {'producto_id': entrada.key, 'cantidad_contada': entrada.value},
+        ],
+      },
+    ),
+  );
+
+  Future<Conteo> confirmarConteo({
+    required Conteo conteo,
+    required String motivo,
+    required bool aceptarNoContados,
+  }) async => Conteo.desde(
+    await api.post(
+      '/inventario/conteos/${conteo.id}/confirmar',
+      comercial: true,
+      body: {
+        'version_esperada': conteo.version,
+        'motivo': motivo,
+        'aceptar_no_contados': aceptarNoContados,
+      },
+    ),
+  );
+
+  Future<Conteo> cancelarConteo(Conteo conteo) async => Conteo.desde(
+    await api.post(
+      '/inventario/conteos/${conteo.id}/cancelar',
+      comercial: true,
+      body: {'version_esperada': conteo.version},
+    ),
+  );
+
+  Future<PaginaAuditoria> auditoria({
+    String? accion,
+    String? entidad,
+    String? desde,
+    String? hasta,
+    String? cursor,
+  }) async {
+    final cuerpo = await api.get(
+      '/auditoria',
+      query: {
+        'accion': accion,
+        'entidad': entidad,
+        'desde': desde,
+        'hasta': hasta,
+        'cursor': cursor,
+        'limite': 50,
+      },
+    );
+    return PaginaAuditoria(
+      (cuerpo['items'] as List).map(EventoAuditoria.desde).toList(),
+      cuerpo['siguiente_cursor']?.toString(),
     );
   }
 
@@ -352,6 +487,32 @@ class Servicio {
       },
     );
   }
+
+  Future<List<Devolucion>> devoluciones(String ventaId) async {
+    final cuerpo = await api.get('/ventas/$ventaId/devoluciones');
+    final lista = cuerpo is Map ? cuerpo['items'] : cuerpo;
+    return (lista as List).map(Devolucion.desde).toList(growable: false);
+  }
+
+  /// Devolución parcial. [detalles]: detalle_venta_id, cantidad, reingresa_stock.
+  /// El reembolso debe igualar el importe calculado con la fórmula de piso.
+  Future<Devolucion> registrarDevolucion({
+    required String ventaId,
+    required String motivo,
+    required List<Map<String, dynamic>> detalles,
+    required List<Map<String, dynamic>> reembolsos,
+  }) async => Devolucion.desde(
+    await api.post(
+      '/ventas/$ventaId/devoluciones',
+      comercial: true,
+      body: {
+        'id': nuevoUuid(),
+        'motivo': motivo,
+        'detalles': detalles,
+        'reembolsos': reembolsos,
+      },
+    ),
+  );
 
   Future<ReporteDiario> reporteDiario(String fecha) async =>
       ReporteDiario.desde(

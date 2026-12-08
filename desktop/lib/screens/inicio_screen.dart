@@ -189,7 +189,7 @@ class _PantallaInicioState extends State<PantallaInicio> {
                           label: const Text('Ventas'),
                         ),
                         OutlinedButton.icon(
-                          onPressed: () => widget.alNavegar(5),
+                          onPressed: () => widget.alNavegar(6),
                           icon: const Icon(Icons.devices_outlined),
                           label: const Text('Control'),
                         ),

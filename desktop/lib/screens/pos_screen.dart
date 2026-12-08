@@ -1,9 +1,11 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../api/api_exception.dart';
 import '../api/models.dart';
 import '../api/servicio.dart';
 import '../state/diario_ventas.dart';
+import '../state/lector_remoto.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/comunes.dart';
@@ -45,6 +47,7 @@ class PantallaPos extends StatefulWidget {
 
 class _PantallaPosState extends State<PantallaPos> {
   final _busqueda = TextEditingController();
+  final _focoBusqueda = FocusNode();
   final _descuento = TextEditingController(text: '0.00');
   final List<_CarritoItem> _items = [];
   final List<_PagoBorrador> _pagos = [];
@@ -58,10 +61,79 @@ class _PantallaPosState extends State<PantallaPos> {
   String? _error;
   String? _mensaje;
 
+  /// Carrito local único: identifica la sesión de escáner remoto (docs/06).
+  String _carritoId = nuevoCarrito();
+  late final LectorRemoto _lector;
+
   @override
   void initState() {
     super.initState();
+    _lector = LectorRemoto(
+      canal: widget.state.tiempoReal,
+      resolver: _resolverLectura,
+    );
+    _lector.cambios.listen((_) {
+      if (mounted) setState(() {});
+    });
     _cargarPendiente();
+  }
+
+  /// Lectura del móvil: se agrega al carrito como si se escaneara aquí. No
+  /// vende ni toca stock; el resultado vuelve al móvil como ACK.
+  Future<ResultadoLectura> _resolverLectura(
+    String codigo,
+    String formato,
+  ) async {
+    if (_pendiente != null || _registrando) {
+      return const ResultadoLectura(
+        'ERROR',
+        mensaje: 'La PC está confirmando una venta.',
+      );
+    }
+    Producto? producto;
+    try {
+      producto = await widget.state.servicio.buscarCodigo(codigo);
+    } on ApiException catch (error) {
+      if (error.codigo != 'CODIGO_DESCONOCIDO' && error.status != 404) {
+        return ResultadoLectura('ERROR', mensaje: error.mensaje);
+      }
+    }
+    if (!mounted) return const ResultadoLectura('ERROR');
+    if (producto == null) {
+      setState(() => _error = 'Código no registrado: $codigo');
+      return const ResultadoLectura(
+        'DESCONOCIDO',
+        mensaje: 'Código no registrado.',
+      );
+    }
+    if (!producto.activo) {
+      setState(() => _error = '${producto!.nombre} está inactivo.');
+      return ResultadoLectura('INACTIVO', productoId: producto.id);
+    }
+    final enCarrito = _buscarItem(producto.id)?.cantidad ?? 0;
+    if (enCarrito + 1 > producto.stockActual) {
+      setState(() => _error = 'No hay más stock de ${producto!.nombre}.');
+      return ResultadoLectura(
+        'STOCK_INSUFICIENTE',
+        productoId: producto.id,
+        mensaje: 'Stock disponible: ${producto.stockActual}.',
+      );
+    }
+    _agregar(producto);
+    return ResultadoLectura(
+      'ACEPTADO',
+      productoId: producto.id,
+      mensaje: producto.nombre,
+    );
+  }
+
+  void _alternarLector() {
+    if (_lector.abierto) {
+      _lector.detener();
+    } else {
+      _lector.iniciar(_carritoId);
+    }
+    setState(() {});
   }
 
   Future<void> _cargarPendiente() async {
@@ -76,7 +148,10 @@ class _PantallaPosState extends State<PantallaPos> {
 
   @override
   void dispose() {
+    _lector.olvidarCarrito();
+    _lector.cerrar();
     _busqueda.dispose();
+    _focoBusqueda.dispose();
     _descuento.dispose();
     super.dispose();
   }
@@ -213,6 +288,9 @@ class _PantallaPosState extends State<PantallaPos> {
   Future<void> _confirmar() async {
     if (!_puedeConfirmar) return;
     if (_total == 0 && !_confirmarCero) return;
+    // docs/06: cerrar la sesión de escaneo antes de confirmar, para que ninguna
+    // lectura en tránsito cambie el carrito que se está cobrando.
+    if (_lector.abierto) _lector.detener('VENTA_EN_CONFIRMACION');
     setState(() {
       _registrando = true;
       _error = null;
@@ -299,7 +377,9 @@ class _PantallaPosState extends State<PantallaPos> {
     if (!mounted) return;
     switch (resultado) {
       case VentaConfirmada(:final venta):
+        _lector.olvidarCarrito();
         setState(() {
+          _carritoId = nuevoCarrito();
           _items.clear();
           _pagos.clear();
           _descuento.text = '0.00';
@@ -414,8 +494,45 @@ class _PantallaPosState extends State<PantallaPos> {
     );
   }
 
+  /// Atajos del punto de venta. Las teclas de función no chocan con la escritura
+  /// ni con los lectores USB, que emulan teclado alfanumérico + Enter.
+  Map<ShortcutActivator, VoidCallback> get _atajos => {
+    const SingleActivator(LogicalKeyboardKey.f2): () {
+      _focoBusqueda.requestFocus();
+      _busqueda.selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: _busqueda.text.length,
+      );
+    },
+    const SingleActivator(LogicalKeyboardKey.f4): () {
+      if (_restante > 0 && _items.isNotEmpty) _abrirPago();
+    },
+    const SingleActivator(LogicalKeyboardKey.f6): () {
+      if (_pendiente == null && !_registrando) _alternarLector();
+    },
+    const SingleActivator(LogicalKeyboardKey.f9): () {
+      if (_puedeConfirmar) _confirmar();
+    },
+    const SingleActivator(LogicalKeyboardKey.escape): () {
+      if (_busqueda.text.isNotEmpty || _resultados.isNotEmpty) {
+        setState(() {
+          _busqueda.clear();
+          _resultados = const [];
+        });
+      }
+      _focoBusqueda.requestFocus();
+    },
+  };
+
   @override
   Widget build(BuildContext context) {
+    return CallbackShortcuts(
+      bindings: _atajos,
+      child: Focus(autofocus: true, child: _contenido(context)),
+    );
+  }
+
+  Widget _contenido(BuildContext context) {
     final estado = widget.state;
     return SingleChildScrollView(
       padding: const EdgeInsets.all(20),
@@ -434,7 +551,8 @@ class _PantallaPosState extends State<PantallaPos> {
                           ?.copyWith(fontWeight: FontWeight.w800),
                     ),
                     const Text(
-                      'Busca por nombre o escanea un código y confirma el cobro.',
+                      'Busca por nombre o escanea un código y confirma el cobro. '
+                      'F2 buscar · F4 pago · F6 lector móvil · F9 confirmar.',
                       style: TextStyle(color: textoSuave),
                     ),
                   ],
@@ -465,6 +583,13 @@ class _PantallaPosState extends State<PantallaPos> {
               alDescartar: _descartarPendiente,
             ),
           ],
+          const SizedBox(height: 12),
+          _BarraLector(
+            lector: _lector,
+            conectado: estado.tiempoRealConectado,
+            habilitado: _pendiente == null && !_registrando,
+            alAlternar: _alternarLector,
+          ),
           const SizedBox(height: 16),
           LayoutBuilder(
             builder: (context, restricciones) {
@@ -472,6 +597,7 @@ class _PantallaPosState extends State<PantallaPos> {
               final izquierda = _PanelCarrito(
                 estado: estado,
                 busqueda: _busqueda,
+                focoBusqueda: _focoBusqueda,
                 resultados: _resultados,
                 items: _items,
                 buscando: _buscando,
@@ -523,6 +649,63 @@ class _PantallaPosState extends State<PantallaPos> {
           ],
         ],
       ),
+    );
+  }
+}
+
+class _BarraLector extends StatelessWidget {
+  const _BarraLector({
+    required this.lector,
+    required this.conectado,
+    required this.habilitado,
+    required this.alAlternar,
+  });
+
+  final LectorRemoto lector;
+  final bool conectado;
+  final bool habilitado;
+  final VoidCallback alAlternar;
+
+  @override
+  Widget build(BuildContext context) {
+    final (texto, color) = switch (lector.estado) {
+      EstadoLector.inactivo => ('Lector remoto apagado', textoSuave),
+      EstadoLector.solicitando => ('Solicitando…', const Color(0xFF9A6A00)),
+      EstadoLector.esperandoMovil => (
+        'Esperando al móvil',
+        const Color(0xFF9A6A00),
+      ),
+      EstadoLector.activo => ('Lector remoto activo', const Color(0xFF1B7F3B)),
+      EstadoLector.pausado => ('En pausa', const Color(0xFF9A6A00)),
+      EstadoLector.ocupado => ('Móvil ocupado', const Color(0xFFB3261E)),
+    };
+    return Row(
+      children: [
+        Icon(Icons.qr_code_scanner, color: color),
+        const SizedBox(width: 8),
+        EtiquetaEstado(texto: texto, color: color),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            !conectado
+                ? 'Sin conexión en tiempo real: usa el lector o el teclado de esta PC.'
+                : (lector.mensaje ??
+                      'Usa el móvil vinculado como lector de códigos.'),
+            style: const TextStyle(color: textoSuave, fontSize: 12),
+            overflow: TextOverflow.ellipsis,
+          ),
+        ),
+        const SizedBox(width: 10),
+        OutlinedButton.icon(
+          onPressed: (conectado || lector.abierto) && habilitado
+              ? alAlternar
+              : null,
+          icon: Icon(lector.abierto ? Icons.stop : Icons.phone_android),
+          label: Text(
+            lector.abierto ? 'Detener lector' : 'Usar móvil como lector',
+          ),
+        ),
+      ],
     );
   }
 }
@@ -601,6 +784,7 @@ class _PanelCarrito extends StatelessWidget {
   const _PanelCarrito({
     required this.estado,
     required this.busqueda,
+    required this.focoBusqueda,
     required this.resultados,
     required this.items,
     required this.buscando,
@@ -612,6 +796,7 @@ class _PanelCarrito extends StatelessWidget {
 
   final AppState estado;
   final TextEditingController busqueda;
+  final FocusNode focoBusqueda;
   final List<Producto> resultados;
   final List<_CarritoItem> items;
   final bool buscando;
@@ -631,6 +816,7 @@ class _PanelCarrito extends StatelessWidget {
               Expanded(
                 child: TextField(
                   controller: busqueda,
+                  focusNode: focoBusqueda,
                   autofocus: true,
                   onSubmitted: (_) => alBuscar(),
                   decoration: const InputDecoration(

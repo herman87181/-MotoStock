@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/comunes.dart';
+import '../widgets/formulario_password.dart';
 
 /// Valida el cambio de contraseña igual que el servidor. Devuelve error o null.
 String? validarCambioPassword({
@@ -34,12 +35,7 @@ class PantallaConfiguracion extends StatefulWidget {
 
 class _PantallaConfiguracionState extends State<PantallaConfiguracion> {
   final _nombre = TextEditingController();
-  final _actual = TextEditingController();
-  final _nueva = TextEditingController();
-  final _repetida = TextEditingController();
   bool _guardandoNombre = false;
-  bool _cambiandoPassword = false;
-  String? _errorPassword;
 
   AppState get estado => widget.state;
 
@@ -57,9 +53,6 @@ class _PantallaConfiguracionState extends State<PantallaConfiguracion> {
   @override
   void dispose() {
     _nombre.dispose();
-    _actual.dispose();
-    _nueva.dispose();
-    _repetida.dispose();
     super.dispose();
   }
 
@@ -80,35 +73,6 @@ class _PantallaConfiguracionState extends State<PantallaConfiguracion> {
       _guardandoNombre = false;
       _nombre.text = estado.configuracion?.nombreNegocio ?? nombre;
     });
-  }
-
-  Future<void> _cambiarPassword() async {
-    final error = validarCambioPassword(
-      actual: _actual.text,
-      nueva: _nueva.text,
-      repetida: _repetida.text,
-    );
-    setState(() => _errorPassword = error);
-    if (error != null) return;
-    setState(() => _cambiandoPassword = true);
-    try {
-      await estado.servicio.cambiarPassword(
-        actual: _actual.text,
-        nuevo: _nueva.text,
-      );
-      _actual.clear();
-      _nueva.clear();
-      _repetida.clear();
-      // El servidor revoca todas las sesiones al cambiar la contraseña.
-      await estado.cerrarSesion(soloLocal: true);
-      estado.mostrarAviso(
-        'Contraseña actualizada. Inicia sesión con la nueva contraseña.',
-      );
-    } catch (error) {
-      if (mounted) setState(() => _errorPassword = mensajeDeError(error));
-    } finally {
-      if (mounted) setState(() => _cambiandoPassword = false);
-    }
   }
 
   @override
@@ -181,57 +145,7 @@ class _PantallaConfiguracionState extends State<PantallaConfiguracion> {
               const SizedBox(height: 14),
               Tarjeta(
                 titulo: 'Cambiar contraseña',
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    TextField(
-                      controller: _actual,
-                      obscureText: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Contraseña actual',
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: _nueva,
-                      obscureText: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Nueva contraseña (mínimo 12 caracteres)',
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: _repetida,
-                      obscureText: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Repite la nueva contraseña',
-                      ),
-                      onSubmitted: (_) => _cambiarPassword(),
-                    ),
-                    const SizedBox(height: 12),
-                    const Text(
-                      'Al cambiarla se cierran todas las sesiones, también la '
-                      'de esta PC.',
-                      style: TextStyle(color: textoSuave, fontSize: 12),
-                    ),
-                    if (_errorPassword != null) ...[
-                      const SizedBox(height: 12),
-                      Aviso(texto: _errorPassword!, esError: true),
-                    ],
-                    const SizedBox(height: 12),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: FilledButton(
-                        onPressed: _cambiandoPassword ? null : _cambiarPassword,
-                        child: Text(
-                          _cambiandoPassword
-                              ? 'Cambiando…'
-                              : 'Cambiar contraseña',
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+                child: FormularioPassword(state: estado),
               ),
               const SizedBox(height: 14),
               Tarjeta(

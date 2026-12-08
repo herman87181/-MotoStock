@@ -5,6 +5,7 @@ import '../state/app_state.dart';
 import '../theme.dart';
 import '../utils/archivos.dart';
 import '../widgets/comunes.dart';
+import 'codigos_dialog.dart';
 
 class PantallaCatalogo extends StatefulWidget {
   const PantallaCatalogo({super.key, required this.state});
@@ -125,6 +126,15 @@ class _PantallaCatalogoState extends State<PantallaCatalogo> {
     } catch (error) {
       if (mounted) mostrarSnack(context, mensajeDeError(error), error: true);
     }
+  }
+
+  Future<void> _codigos(Producto producto) async {
+    final cambio = await showDialog<bool>(
+      context: context,
+      builder: (contexto) =>
+          DialogoCodigos(state: widget.state, producto: producto),
+    );
+    if (cambio == true) await _cargar();
   }
 
   Future<void> _etiquetas(Producto producto) async {
@@ -299,6 +309,7 @@ class _PantallaCatalogoState extends State<PantallaCatalogo> {
                       alEditar: () => _editarProducto(producto),
                       alCambiarEstado: () => _cambiarEstado(producto),
                       alEtiquetas: () => _etiquetas(producto),
+                      alCodigos: () => _codigos(producto),
                     ),
                   ],
                 ],
@@ -336,7 +347,7 @@ class _CabeceraTabla extends StatelessWidget {
             width: 100,
             child: Text('Estado', style: estilo, textAlign: TextAlign.center),
           ),
-          SizedBox(width: 150),
+          SizedBox(width: 190),
         ],
       ),
     );
@@ -351,6 +362,7 @@ class _FilaProducto extends StatelessWidget {
     required this.alEditar,
     required this.alCambiarEstado,
     required this.alEtiquetas,
+    required this.alCodigos,
   });
 
   final Producto producto;
@@ -359,6 +371,7 @@ class _FilaProducto extends StatelessWidget {
   final VoidCallback alEditar;
   final VoidCallback alCambiarEstado;
   final VoidCallback alEtiquetas;
+  final VoidCallback alCodigos;
 
   @override
   Widget build(BuildContext context) {
@@ -419,10 +432,15 @@ class _FilaProducto extends StatelessWidget {
             ),
           ),
           SizedBox(
-            width: 150,
+            width: 190,
             child: Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
+                IconButton(
+                  tooltip: 'Códigos de barras',
+                  onPressed: alCodigos,
+                  icon: const Icon(Icons.qr_code_2, size: 19),
+                ),
                 IconButton(
                   tooltip: 'Etiquetas',
                   onPressed: alEtiquetas,

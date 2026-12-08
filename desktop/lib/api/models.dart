@@ -752,3 +752,176 @@ class Vinculacion {
     );
   }
 }
+
+class DetalleDevolucion {
+  DetalleDevolucion({
+    required this.detalleVentaId,
+    required this.productoId,
+    required this.cantidad,
+    required this.reingresaStock,
+    required this.importeCentimos,
+  });
+
+  final String detalleVentaId;
+  final String productoId;
+  final int cantidad;
+  final bool reingresaStock;
+  final int importeCentimos;
+
+  factory DetalleDevolucion.desde(dynamic json) {
+    final mapa = _mapa(json);
+    return DetalleDevolucion(
+      detalleVentaId: _texto(mapa['detalle_venta_id']),
+      productoId: _texto(mapa['producto_id']),
+      cantidad: _entero(mapa['cantidad'] ?? 0),
+      reingresaStock: mapa['reingresa_stock'] == true,
+      importeCentimos: _entero(mapa['importe_centimos'] ?? 0),
+    );
+  }
+}
+
+class Devolucion {
+  Devolucion({
+    required this.id,
+    required this.tipo,
+    required this.motivo,
+    required this.importeTotalCentimos,
+    required this.fecha,
+    required this.detalles,
+  });
+
+  final String id;
+  final String tipo;
+  final String motivo;
+  final int importeTotalCentimos;
+  final DateTime fecha;
+  final List<DetalleDevolucion> detalles;
+
+  factory Devolucion.desde(dynamic json) {
+    final mapa = _mapa(json);
+    return Devolucion(
+      id: _texto(mapa['id']),
+      tipo: _texto(mapa['tipo']),
+      motivo: _texto(mapa['motivo']),
+      importeTotalCentimos: _entero(mapa['importe_total_centimos'] ?? 0),
+      fecha: _fecha(mapa['fecha']),
+      detalles: _lista(mapa['detalles']).map(DetalleDevolucion.desde).toList(),
+    );
+  }
+}
+
+class DetalleConteo {
+  DetalleConteo({
+    required this.productoId,
+    required this.stockEsperado,
+    required this.cantidadContada,
+    required this.versionStock,
+    required this.observacion,
+  });
+
+  final String productoId;
+  final int stockEsperado;
+  final int? cantidadContada;
+  final int versionStock;
+  final String? observacion;
+
+  int? get diferencia =>
+      cantidadContada == null ? null : cantidadContada! - stockEsperado;
+
+  factory DetalleConteo.desde(dynamic json) {
+    final mapa = _mapa(json);
+    return DetalleConteo(
+      productoId: _texto(mapa['producto_id']),
+      stockEsperado: _entero(mapa['stock_esperado'] ?? 0),
+      cantidadContada: _enteroOpcional(mapa['cantidad_contada']),
+      versionStock: _entero(mapa['version_stock'] ?? 0),
+      observacion: _textoOpcional(mapa['observacion']),
+    );
+  }
+}
+
+class Conteo {
+  Conteo({
+    required this.id,
+    required this.tipo,
+    required this.estado,
+    required this.iniciadoEn,
+    required this.finalizadoEn,
+    required this.version,
+    required this.detalles,
+  });
+
+  final String id;
+  final String tipo;
+  final String estado;
+  final DateTime iniciadoEn;
+  final DateTime? finalizadoEn;
+  final int version;
+  final List<DetalleConteo> detalles;
+
+  bool get abierto => estado == 'EN_CURSO';
+
+  factory Conteo.desde(dynamic json) {
+    final mapa = _mapa(json);
+    return Conteo(
+      id: _texto(mapa['id']),
+      tipo: _texto(mapa['tipo']),
+      estado: _texto(mapa['estado']),
+      iniciadoEn: _fecha(mapa['iniciado_en']),
+      finalizadoEn: _fechaOpcional(mapa['finalizado_en']),
+      version: _entero(mapa['version'] ?? 1),
+      detalles: _lista(mapa['detalles']).map(DetalleConteo.desde).toList(),
+    );
+  }
+}
+
+class EventoAuditoria {
+  EventoAuditoria({
+    required this.id,
+    required this.accion,
+    required this.entidad,
+    required this.entidadId,
+    required this.actorTipo,
+    required this.dispositivoId,
+    required this.motivo,
+    required this.fechaServidor,
+    required this.valorAnterior,
+    required this.valorNuevo,
+  });
+
+  final String id;
+  final String accion;
+  final String entidad;
+  final String? entidadId;
+  final String actorTipo;
+  final String? dispositivoId;
+  final String? motivo;
+  final DateTime fechaServidor;
+  final Map<String, dynamic>? valorAnterior;
+  final Map<String, dynamic>? valorNuevo;
+
+  factory EventoAuditoria.desde(dynamic json) {
+    final mapa = _mapa(json);
+    Map<String, dynamic>? objeto(dynamic valor) =>
+        valor is Map ? valor.cast<String, dynamic>() : null;
+    return EventoAuditoria(
+      id: _texto(mapa['id']),
+      accion: _texto(mapa['accion']),
+      entidad: _texto(mapa['entidad']),
+      entidadId: _textoOpcional(mapa['entidad_id']),
+      actorTipo: _texto(mapa['actor_tipo']),
+      dispositivoId: _textoOpcional(mapa['dispositivo_id']),
+      motivo: _textoOpcional(mapa['motivo']),
+      fechaServidor: _fecha(mapa['fecha_servidor']),
+      valorAnterior: objeto(mapa['valor_anterior']),
+      valorNuevo: objeto(mapa['valor_nuevo']),
+    );
+  }
+}
+
+class PaginaAuditoria {
+  const PaginaAuditoria(this.items, this.siguienteCursor);
+
+  final List<EventoAuditoria> items;
+  final String? siguienteCursor;
+}

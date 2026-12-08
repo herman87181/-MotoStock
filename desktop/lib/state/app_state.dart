@@ -4,6 +4,7 @@ import '../api/api_client.dart';
 import '../api/api_exception.dart';
 import '../api/models.dart';
 import '../api/servicio.dart';
+import '../api/tiempo_real.dart';
 import 'almacen.dart';
 import 'diario_ventas.dart';
 
@@ -23,6 +24,50 @@ class AppState extends ChangeNotifier {
       almacen: diarioAlmacen ?? Almacen(nombreArchivo: 'venta_pendiente.json'),
       enviar: servicio.enviarVenta,
     );
+    tiempoReal = TiempoReal(
+      baseUrl: () => _baseUrl,
+      token: () => this.api.accessToken,
+      renovarToken: this.api.renovarSesion,
+    )..alTerminarSesion = _sesionCerradaEnServidor;
+    tiempoReal.eventos.listen(_alEventoTiempoReal);
+    tiempoReal.cambiosConexion.listen((_) => notifyListeners());
+  }
+
+  /// Canal WebSocket (docs/06). Solo avisa: los datos se releen por REST.
+  late final TiempoReal tiempoReal;
+
+  /// Aumenta cuando el servidor avisa cambios de productos, stock o ventas, para
+  /// que las pantallas abiertas recarguen.
+  int versionDatos = 0;
+
+  bool get tiempoRealConectado => tiempoReal.conectado;
+
+  void _alEventoTiempoReal(EventoTiempoReal evento) {
+    switch (evento.evento) {
+      case 'control.changed' || 'control.transfer_requested':
+        refrescarControl();
+      case 'products.updated' || 'inventory.updated' || 'sales.created':
+        versionDatos += 1;
+        notifyListeners();
+      case 'session.revoked':
+        _sesionCerradaEnServidor();
+    }
+  }
+
+  void _iniciarTiempoReal() {
+    if (_sesion == null || debeCambiarPassword) return;
+    tiempoReal.iniciar();
+  }
+
+  void _sesionCerradaEnServidor() {
+    if (_sesion == null) return;
+    tiempoReal.detener();
+    _sesion = null;
+    _configuracion = null;
+    api.limpiar();
+    _almacen.borrar();
+    _error = 'La sesión se cerró en el servidor. Vuelve a iniciar sesión.';
+    notifyListeners();
   }
 
   late final ApiClient api;
@@ -103,6 +148,7 @@ class AppState extends ChangeNotifier {
             _dispositivoId = sesion.dispositivo.id;
             await _guardarSesion(sesion);
             await _cargarConfiguracionSilenciosa();
+            _iniciarTiempoReal();
           } on ApiException {
             await _limpiarSesionLocal();
           }
@@ -149,6 +195,7 @@ class AppState extends ChangeNotifier {
       await _guardarSesion(sesion);
       await _tomarControlInicialSiLibre();
       await _cargarConfiguracionSilenciosa();
+      _iniciarTiempoReal();
     } on ApiException catch (error) {
       _error = error.mensaje;
     } catch (error) {
@@ -249,6 +296,7 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> _limpiarSesionLocal() async {
+    await tiempoReal.detener();
     _sesion = null;
     _configuracion = null;
     api.limpiar();
@@ -273,6 +321,7 @@ class AppState extends ChangeNotifier {
   }
 
   void _sesionExpirada() {
+    tiempoReal.detener();
     _sesion = null;
     _configuracion = null;
     _almacen.borrar();

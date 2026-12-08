@@ -6,6 +6,8 @@ import '../api/models.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/comunes.dart';
+import 'conteo_screen.dart';
+import 'entrada_dialog.dart';
 
 enum FiltroInventario { todos, stockBajo, agotado }
 
@@ -69,6 +71,26 @@ class _PantallaInventarioState extends State<PantallaInventario> {
         _cargando = false;
       });
     }
+  }
+
+  Future<void> _entradaVarios() async {
+    final registrada = await showDialog<bool>(
+      context: context,
+      builder: (contexto) => DialogoEntrada(state: widget.state),
+    );
+    if (registrada != true) return;
+    await _cargar();
+    if (mounted) mostrarSnack(context, 'Entrada registrada.');
+  }
+
+  Future<void> _abrirConteo() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (contexto) =>
+            PantallaConteo(state: widget.state, productos: _items),
+      ),
+    );
+    await _cargar();
   }
 
   Future<void> _seleccionar(InventarioItem item) async {
@@ -159,6 +181,17 @@ class _PantallaInventarioState extends State<PantallaInventario> {
                     ),
                   ],
                 ),
+              ),
+              FilledButton.icon(
+                onPressed: widget.state.tieneAutoridad ? _entradaVarios : null,
+                icon: const Icon(Icons.move_to_inbox_outlined),
+                label: const Text('Entrada de mercadería'),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton.icon(
+                onPressed: _abrirConteo,
+                icon: const Icon(Icons.fact_check_outlined),
+                label: const Text('Conteo físico'),
               ),
               IconButton(
                 tooltip: 'Actualizar',

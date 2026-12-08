@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../state/app_state.dart';
 import '../theme.dart';
 import '../widgets/comunes.dart';
+import 'actividad_screen.dart';
 import 'catalogo_screen.dart';
 import 'configuracion_screen.dart';
 import 'control_screen.dart';
@@ -25,6 +26,7 @@ const secciones = <SeccionApp>[
   SeccionApp('Catálogo', Icons.inventory_2_outlined, Icons.inventory_2),
   SeccionApp('Ventas', Icons.receipt_long_outlined, Icons.receipt_long),
   SeccionApp('Inventario', Icons.warehouse_outlined, Icons.warehouse),
+  SeccionApp('Actividad', Icons.history_outlined, Icons.history),
   SeccionApp('Control', Icons.devices_outlined, Icons.devices),
   SeccionApp('Configuración', Icons.settings_outlined, Icons.settings),
 ];
@@ -128,6 +130,7 @@ class _PantallaPrincipalState extends State<PantallaPrincipal> {
                           PantallaCatalogo(state: estado),
                           PantallaVentas(state: estado),
                           PantallaInventario(state: estado),
+                          PantallaActividad(state: estado),
                           PantallaControl(state: estado),
                           PantallaConfiguracion(state: estado),
                         ],

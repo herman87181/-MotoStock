@@ -6,6 +6,7 @@ import '../state/app_state.dart';
 import '../theme.dart';
 import '../utils/archivos.dart';
 import '../widgets/comunes.dart';
+import 'devolucion_dialog.dart';
 
 class PantallaVentas extends StatefulWidget {
   const PantallaVentas({super.key, required this.state});
@@ -94,6 +95,28 @@ class _PantallaVentasState extends State<PantallaVentas> {
     } catch (error) {
       if (mounted) mostrarSnack(context, mensajeDeError(error), error: true);
     }
+  }
+
+  Future<void> _devolver(Venta venta) async {
+    final registrada = await showDialog<bool>(
+      context: context,
+      builder: (contexto) =>
+          DialogoDevolucion(state: widget.state, venta: venta),
+    );
+    if (registrada != true) return;
+    await _abrir(
+      VentaResumen(
+        id: venta.id,
+        codigoVenta: venta.codigoVenta,
+        fecha: venta.fecha,
+        estado: venta.estado,
+        totalCentimos: venta.totalCentimos,
+        unidades: venta.detalles.fold(0, (t, d) => t + d.cantidad),
+        metodos: const [],
+      ),
+    );
+    await _cargar();
+    if (mounted) mostrarSnack(context, 'Devolución registrada.');
   }
 
   Future<void> _anular(Venta venta) async {
@@ -201,6 +224,7 @@ class _PantallaVentasState extends State<PantallaVentas> {
                   autoridad: widget.state.tieneAutoridad,
                   alComprobante: _comprobante,
                   alAnular: _anular,
+                  alDevolver: _devolver,
                 );
                 if (restricciones.maxWidth < 980) {
                   return Column(
@@ -329,6 +353,7 @@ class _DetalleVenta extends StatelessWidget {
     required this.autoridad,
     required this.alComprobante,
     required this.alAnular,
+    required this.alDevolver,
   });
 
   final Venta? venta;
@@ -336,6 +361,7 @@ class _DetalleVenta extends StatelessWidget {
   final bool autoridad;
   final void Function(Venta) alComprobante;
   final void Function(Venta) alAnular;
+  final void Function(Venta) alDevolver;
 
   @override
   Widget build(BuildContext context) {
@@ -350,7 +376,9 @@ class _DetalleVenta extends StatelessWidget {
       );
     }
     final formato = DateFormat('dd/MM/yyyy HH:mm');
-    final puedeAnular =
+    // Con devoluciones parciales el servidor exige completar como devolución.
+    final puedeAnular = autoridad && venta!.estado == 'CONFIRMADA';
+    final puedeDevolver =
         autoridad &&
         (venta!.estado == 'CONFIRMADA' || venta!.estado == 'DEVUELTA_PARCIAL');
     return Tarjeta(
@@ -448,6 +476,12 @@ class _DetalleVenta extends StatelessWidget {
                 icon: const Icon(Icons.picture_as_pdf_outlined),
                 label: const Text('Comprobante PDF'),
               ),
+              if (puedeDevolver)
+                OutlinedButton.icon(
+                  onPressed: () => alDevolver(venta!),
+                  icon: const Icon(Icons.assignment_return_outlined),
+                  label: const Text('Devolver productos'),
+                ),
               if (puedeAnular)
                 OutlinedButton.icon(
                   onPressed: () => alAnular(venta!),
