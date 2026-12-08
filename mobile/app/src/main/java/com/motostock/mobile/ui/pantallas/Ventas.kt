@@ -243,13 +243,31 @@ private fun PantallaHistorial(modelo: ModeloApp) {
     abierta?.let { v -> DialogoVenta(modelo, v) { abierta = null } }
 }
 
+/** "devolver" o "anular": diálogo de devoluciones (solo online, con la autoridad). */
+private enum class AccionVenta { DEVOLVER, ANULAR }
+
 @Composable
 private fun DialogoVenta(modelo: ModeloApp, v: VentaEntidad, cerrar: () -> Unit) {
     var detalle by remember { mutableStateOf<Pair<List<DetalleVentaEntidad>, List<PagoVentaEntidad>>?>(null) }
+    var accion by remember { mutableStateOf<AccionVenta?>(null) }
+    val contexto = androidx.compose.ui.platform.LocalContext.current
+    val operaciones by modelo.operaciones.collectAsState()
+    val estadoOp = v.operacionId?.let { id -> operaciones.firstOrNull { it.id == id }?.estado }
+    val pendienteSync = v.origenLocal || (estadoOp != null && estadoOp != "SINCRONIZADA")
     LaunchedEffect(v.id) { detalle = modelo.detalleVenta(v.id) }
+    val devolvible = !v.origenLocal && (v.estado == "CONFIRMADA" || v.estado == "DEVUELTA_PARCIAL")
+    accion?.let { a -> DialogoDevolucion(modelo, v, anular = a == AccionVenta.ANULAR) { accion = null; cerrar() } }
     AlertDialog(
         onDismissRequest = cerrar,
         confirmButton = { TextButton(onClick = cerrar) { Text("Cerrar") } },
+        dismissButton = if (devolvible) {
+            {
+                Row {
+                    TextButton(onClick = { accion = AccionVenta.DEVOLVER }) { Text("Devolver") }
+                    if (v.estado == "CONFIRMADA") TextButton(onClick = { accion = AccionVenta.ANULAR }) { Text("Anular") }
+                }
+            }
+        } else null,
         title = { Text("Venta ${v.codigoVenta}") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -265,7 +283,18 @@ private fun DialogoVenta(modelo: ModeloApp, v: VentaEntidad, cerrar: () -> Unit)
                     FilaValor(p.metodo, Dinero.formatear(p.importeCentimos))
                     p.vueltoCentimos?.takeIf { it > 0 }?.let { FilaValor("Vuelto", Dinero.formatear(it)) }
                 }
-                Text("Comprobante interno — no es comprobante tributario", style = MaterialTheme.typography.bodySmall)
+                Text(com.motostock.mobile.documentos.AVISO_NO_TRIBUTARIO, style = MaterialTheme.typography.bodySmall)
+                OutlinedButton(
+                    enabled = detalle != null,
+                    onClick = {
+                        val (d, p) = detalle ?: return@OutlinedButton
+                        val filas = com.motostock.mobile.documentos.Comprobante.filas(v, d, p, pendienteSync)
+                        com.motostock.mobile.documentos.Compartir.pdf(
+                            contexto, "comprobante-${v.codigoVenta}.pdf",
+                            { com.motostock.mobile.documentos.GeneradorPdf.comprobante(filas, it) }, "Compartir comprobante",
+                        )
+                    },
+                ) { Text("Comprobante PDF") }
             }
         },
     )

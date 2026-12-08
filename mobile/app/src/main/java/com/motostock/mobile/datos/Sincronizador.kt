@@ -4,6 +4,7 @@ import androidx.room.withTransaction
 import com.motostock.mobile.dominio.ControlCentral
 import com.motostock.mobile.dominio.ControlLocal
 import com.motostock.mobile.dominio.EstadoLocal
+import com.motostock.mobile.dominio.JsonCanonico
 import com.motostock.mobile.red.ApiError
 import com.motostock.mobile.red.ApiMotoStock
 import com.motostock.mobile.red.BootstrapRespuesta
@@ -32,6 +33,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 import java.util.UUID
@@ -97,7 +100,8 @@ class Sincronizador(
 
     /** docs/05: logout bloqueado con pendientes locales; el servidor además lo bloquea con autoridad. */
     suspend fun cerrarSesion() = candado.withLock {
-        val pendientes = dao.noSincronizadasEnOrden().size
+        // Incluye ACK_RECIBIDO: con recibo pero aún no integradas en B también bloquean (RN-75).
+        val pendientes = dao.contarNoSincronizadas()
         if (pendientes > 0) {
             throw SyncError("PENDIENTES_SINCRONIZACION", "Hay $pendientes operaciones sin sincronizar; no se puede cerrar sesión.")
         }
@@ -368,6 +372,14 @@ class Sincronizador(
                     if (codigo != null && detener == null) detener = codigo
                 }
             }
+            // Lo que el servidor no devolvió no se procesó: vuelve a PENDIENTE (no queda "enviando").
+            val respondidas = respuesta.resultados.map { it.id }.toSet()
+            db.withTransaction {
+                lote.filter { it.id !in respondidas }.forEach {
+                    val actual = dao.operacion(it.id)
+                    if (actual?.estado == EstadoOperacion.ENVIANDO) dao.actualizarOperacion(actual.copy(estado = EstadoOperacion.PENDIENTE))
+                }
+            }
             enviadas += lote.size
             if (detener != null) return enviadas to detener
         }
@@ -382,9 +394,9 @@ class Sincronizador(
         val (vigentes, otras) = dao.noSincronizadasEnOrden().partition {
             it.epoca == control.epoca && it.generacion == control.generacion
         }
-        otras.filter { it.errorCodigo != "EPOCA_ANTERIOR" && it.estado != EstadoOperacion.CONFLICTO }.forEach {
+        otras.filter { it.errorCodigo != ERROR_EPOCA_ANTERIOR && it.estado != EstadoOperacion.CONFLICTO }.forEach {
             dao.actualizarOperacion(
-                it.copy(errorCodigo = "EPOCA_ANTERIOR", errorMensaje = "Pendiente de otra época (${it.epoca}); requiere revisión manual."),
+                it.copy(errorCodigo = ERROR_EPOCA_ANTERIOR, errorMensaje = "Pendiente de otra época (${it.epoca}); requiere revisión manual."),
             )
         }
         return vigentes
@@ -469,7 +481,11 @@ class Sincronizador(
 
     private suspend fun aplicarCambio(c: CambioRespuesta) {
         when (c.entidad) {
-            "producto" -> aplicarProducto(json.decodeFromJsonElement(ProductoRespuesta.serializer(), c.contenido))
+            "producto" -> {
+                aplicarProducto(json.decodeFromJsonElement(ProductoRespuesta.serializer(), c.contenido))
+                // El snapshot de un producto creado offline ya trae su stock inicial.
+                retirarPorMarcador("producto", c.entidad_id)
+            }
             "categoria" -> aplicarCategoria(json.decodeFromJsonElement(CategoriaRespuesta.serializer(), c.contenido))
             "codigo" -> if (c.tipo_cambio == "ELIMINAR_TECNICO") {
                 dao.desactivarCodigo(c.entidad_id)
@@ -477,7 +493,13 @@ class Sincronizador(
                 val cod = json.decodeFromJsonElement(CodigoRespuesta.serializer(), c.contenido)
                 dao.guardarCodigos(listOf(CodigoEntidad(cod.id, cod.producto_id, cod.codigo, cod.tipo, cod.formato, cod.activo, cod.version)))
             }
-            "venta" -> {
+            "venta" -> if ("total_centimos" !in c.contenido) {
+                // Los grupos de devolución/anulación publican solo {id, estado}: no hay snapshot completo.
+                // ANULADA es terminal: un DEVUELTA_* posterior del grupo no la revierte.
+                c.contenido["estado"]?.jsonPrimitive?.contentOrNull?.let {
+                    if (dao.venta(c.entidad_id)?.estado != "ANULADA") dao.cambiarEstadoVenta(c.entidad_id, it)
+                }
+            } else {
                 aplicarVenta(json.decodeFromJsonElement(VentaRespuesta.serializer(), c.contenido))
                 retirarPorMarcador("venta", c.entidad_id)
             }
@@ -550,6 +572,113 @@ class Sincronizador(
     private suspend fun podarVentas() {
         val limite = reloj().minus(30, ChronoUnit.DAYS).truncatedTo(ChronoUnit.SECONDS).toString()
         db.withTransaction { dao.podarVentas(limite) }
+    }
+
+    // ------------------------------------------------------------------ época anterior (ADR-0003 C)
+    /** Operaciones que quedaron en una época anterior y esperan la decisión del propietario. */
+    suspend fun operacionesDeEpocaAnterior(): List<OperacionEntidad> = dao.deEpocaAnterior()
+
+    /**
+     * Antes de decidir se consulta el servidor: si ya existe un recibo, la operación SÍ
+     * tuvo efecto (p. ej. se perdió la respuesta) y no se puede volver a sellar ni
+     * declarar no ocurrida. Un error de red es resultado incierto: no se decide nada (I7).
+     */
+    private suspend fun adoptarReciboExistente(op: OperacionEntidad): Boolean {
+        val recibo = try {
+            api.recibo(op.id)
+        } catch (e: ApiError) {
+            if (e.estadoHttp == 404) return false
+            throw e
+        }
+        val cursor = api.estadoControl().ultimo_cursor
+        db.withTransaction {
+            val actual = dao.operacion(op.id) ?: return@withTransaction
+            dao.actualizarOperacion(
+                when {
+                    recibo.estado == "PROCESADA" -> actual.copy(
+                        estado = EstadoOperacion.ACK_RECIBIDO, cursorRecibo = cursor, recibo = recibo.resultado?.toString(),
+                        errorCodigo = null, errorMensaje = null,
+                    )
+                    recibo.estado == "CONFLICTO" -> actual.copy(estado = EstadoOperacion.CONFLICTO, errorCodigo = recibo.error_codigo)
+                    else -> actual.copy(estado = EstadoOperacion.ERROR, errorCodigo = recibo.error_codigo ?: recibo.estado)
+                },
+            )
+        }
+        return true
+    }
+
+    private suspend fun operacionDeEpocaAnterior(id: String): OperacionEntidad {
+        val control = dao.estado()?.control() ?: ControlLocal()
+        if (!control.puedeEscribir) {
+            throw SyncError("SIN_AUTORIDAD", "Este equipo debe tener la autoridad activa para decidir sobre operaciones de otra época.")
+        }
+        val op = dao.operacion(id) ?: throw SyncError("OPERACION_NO_EXISTE", "La operación no existe.")
+        val vigente = op.estado == EstadoOperacion.PENDIENTE || op.estado == EstadoOperacion.ENVIANDO
+        if (op.errorCodigo != ERROR_EPOCA_ANTERIOR || !vigente) {
+            throw SyncError("OPERACION_NO_ELEGIBLE", "La operación no está pendiente de otra época.")
+        }
+        return op
+    }
+
+    /**
+     * Vuelve a sellar la operación con la época y la generación vigentes y la siguiente
+     * secuencia. Mismo ID y mismo contenido; solo cambia el sobre (el hash incluye la
+     * época). Es válido únicamente si el servidor nunca emitió un recibo para ese ID.
+     * Devuelve false si el servidor ya tenía recibo (se adopta y no se vuelve a sellar).
+     */
+    suspend fun resellarOperacion(id: String): Boolean = candado.withLock {
+        val op = operacionDeEpocaAnterior(id)
+        if (adoptarReciboExistente(op)) return@withLock false
+        db.withTransaction {
+            val estado = dao.estado()!!
+            val control = estado.control().consumirSecuencia()
+            val actual = dao.operacion(id)!!
+            val cuerpo = json.parseToJsonElement(actual.contenido).jsonObject
+            dao.actualizarOperacion(
+                actual.copy(
+                    epoca = control.epoca,
+                    secuenciaLocal = control.ultimaSecuencia,
+                    generacion = requireNotNull(control.generacion),
+                    hash = JsonCanonico.hashOperacion(actual.tipo, cuerpo, control.epoca),
+                    estado = EstadoOperacion.PENDIENTE,
+                    errorCodigo = INFO_RESELLADA,
+                    errorMensaje = "Vuelta a sellar: época ${actual.epoca}, secuencia ${actual.secuenciaLocal} → " +
+                        "época ${control.epoca}, secuencia ${control.ultimaSecuencia}.",
+                ),
+            )
+            dao.guardarEstado(estado.conControl(control))
+        }
+        true
+    }
+
+    /**
+     * Declara la operación no ocurrida: sin efecto. Se retira su efecto pendiente de
+     * stock y la entidad local que creó, pero el registro de la cola se conserva con
+     * el motivo. Ventas y entradas exigen confirmar que no hubo efecto físico (ADR-0002).
+     * Devuelve false si el servidor ya tenía recibo.
+     */
+    suspend fun declararNoOcurrida(id: String, motivo: String, confirmarSinEfectoFisico: Boolean): Boolean = candado.withLock {
+        val op = operacionDeEpocaAnterior(id)
+        if (motivo.isBlank()) throw SyncError("MOTIVO_REQUERIDO", "Indica el motivo.")
+        if ((op.tipo == "REGISTRAR_VENTA" || op.tipo == "ENTRADA") && !confirmarSinEfectoFisico) {
+            throw SyncError("CONFIRMACION_REQUERIDA", "Confirma que la operación no ocurrió físicamente (no hubo venta ni ingreso).")
+        }
+        if (adoptarReciboExistente(op)) return@withLock false
+        db.withTransaction {
+            val actual = dao.operacion(id)!!
+            dao.retirarEfectos(id)
+            val marcador = actual.marcadorId
+            if (marcador != null) when (actual.marcadorEntidad) {
+                "venta" -> dao.cambiarEstadoVentaLocal(marcador, EstadoOperacion.NO_OCURRIDA)
+                "producto" -> dao.desactivarProductoLocal(marcador)
+                "categoria" -> dao.desactivarCategoriaLocal(marcador)
+                "conteo" -> dao.cancelarConteoLocal(marcador)
+            }
+            dao.actualizarOperacion(
+                actual.copy(estado = EstadoOperacion.NO_OCURRIDA, errorCodigo = EstadoOperacion.NO_OCURRIDA, errorMensaje = motivo.trim()),
+            )
+        }
+        true
     }
 
     // ------------------------------------------------------------------ conflictos

@@ -75,6 +75,9 @@ interface DaoMotoStock {
     @Query("DELETE FROM codigos WHERE producto_id = :productoId")
     suspend fun borrarCodigosDe(productoId: String)
 
+    @Query("SELECT * FROM codigos WHERE id = :id")
+    suspend fun codigo(id: String): CodigoEntidad?
+
     @Query("SELECT * FROM codigos WHERE producto_id = :productoId ORDER BY tipo, codigo")
     suspend fun codigosDe(productoId: String): List<CodigoEntidad>
 
@@ -155,6 +158,34 @@ interface DaoMotoStock {
     )
     suspend fun noSincronizadasEnOrden(): List<OperacionEntidad>
 
+    /** ADR-0003 C: operaciones pendientes de otra época que el propietario debe decidir. */
+    @Query(
+        """SELECT * FROM operaciones WHERE error_codigo = 'EPOCA_ANTERIOR'
+           AND estado IN ('PENDIENTE','ENVIANDO') ORDER BY epoca, secuencia_local""",
+    )
+    suspend fun deEpocaAnterior(): List<OperacionEntidad>
+
+    @Query(
+        """SELECT COUNT(*) FROM operaciones WHERE error_codigo = 'EPOCA_ANTERIOR'
+           AND estado IN ('PENDIENTE','ENVIANDO')""",
+    )
+    fun observarCantidadEpocaAnterior(): Flow<Int>
+
+    @Query("UPDATE ventas SET estado = :estado WHERE id = :id")
+    suspend fun cambiarEstadoVenta(id: String, estado: String)
+
+    @Query("UPDATE ventas SET estado = :estado WHERE id = :id AND origen_local = 1")
+    suspend fun cambiarEstadoVentaLocal(id: String, estado: String)
+
+    @Query("UPDATE productos SET activo = 0 WHERE id = :id AND origen_local = 1")
+    suspend fun desactivarProductoLocal(id: String)
+
+    @Query("UPDATE categorias SET activo = 0 WHERE id = :id AND origen_local = 1")
+    suspend fun desactivarCategoriaLocal(id: String)
+
+    @Query("UPDATE conteos SET estado = 'CANCELADO' WHERE id = :id AND origen_local = 1")
+    suspend fun cancelarConteoLocal(id: String)
+
     @Query("SELECT * FROM operaciones WHERE estado = 'CONFLICTO' ORDER BY epoca, secuencia_local")
     suspend fun enConflicto(): List<OperacionEntidad>
 
@@ -173,10 +204,10 @@ interface DaoMotoStock {
     )
     fun observarResumen(): Flow<ResumenCola>
 
-    @Query("SELECT COUNT(*) FROM operaciones WHERE estado != 'SINCRONIZADA'")
+    @Query("SELECT COUNT(*) FROM operaciones WHERE estado NOT IN ('SINCRONIZADA', 'NO_OCURRIDA')")
     suspend fun contarNoSincronizadas(): Int
 
-    @Query("SELECT COUNT(*) FROM operaciones WHERE epoca = :epoca AND estado NOT IN ('SINCRONIZADA', 'ACK_RECIBIDO')")
+    @Query("SELECT COUNT(*) FROM operaciones WHERE epoca = :epoca AND estado NOT IN ('SINCRONIZADA', 'ACK_RECIBIDO', 'NO_OCURRIDA')")
     suspend fun contarSinReciboDeEpoca(epoca: Long): Int
 
     @Query("SELECT COALESCE(MAX(secuencia_local), 0) FROM operaciones WHERE epoca = :epoca")

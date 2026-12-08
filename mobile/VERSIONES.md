@@ -20,6 +20,7 @@ Comprobadas el 2026-12-07 en los metadatos oficiales de Maven (`maven-metadata.x
 | kotlinx-coroutines-test (pruebas) | 1.11.0 | https://repo1.maven.org/maven2/org/jetbrains/kotlinx/kotlinx-coroutines-test/maven-metadata.xml |
 | Robolectric (pruebas) | 4.18.1 | https://repo1.maven.org/maven2/org/robolectric/robolectric/maven-metadata.xml |
 | androidx.test:core (pruebas) | 1.7.0 | https://dl.google.com/android/maven2/androidx/test/core/maven-metadata.xml |
+| ZXing `com.google.zxing:core` (solo codificación de barras para etiquetas PDF; Fase 5b) | 3.5.4 | https://repo1.maven.org/maven2/com/google/zxing/core/maven-metadata.xml (consultado 2026-12-08, `<release>`) |
 | JUnit 4 (fase 0) | 4.13.2 | ya fijada en fase 0 |
 
 ## Decisiones

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Solo los PDF generados para compartir; se guardan en la caché privada. -->
+    <cache-path name="documentos" path="documentos/" />
+</paths>

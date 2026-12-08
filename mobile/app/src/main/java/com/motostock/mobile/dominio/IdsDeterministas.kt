@@ -15,6 +15,17 @@ import java.util.UUID
 object IdsDeterministas {
     val NAMESPACE_AJUSTE_CONTEO: UUID = UUID.fromString("5d0c3a5e-6f61-4c3c-9a9b-6d6f746f7374")
 
+    /** Espacio de nombres del cliente para las claves de devoluciones y anulaciones online. */
+    val NAMESPACE_DEVOLUCION: UUID = UUID.fromString("0b6f3c1e-8a52-4d0e-9c77-6d6f746f7374")
+
+    /**
+     * Clave de idempotencia e ID del recurso de una devolución/anulación. Se derivan del
+     * contenido y de lo ya devuelto: reintentar lo mismo (incluso tras reiniciar la app)
+     * reutiliza el mismo ID y produce un solo efecto; un contenido distinto, o el mismo
+     * pedido tras una devolución ya aplicada, genera otro ID.
+     */
+    fun devolucion(huella: String, rol: String): String = uuid5(NAMESPACE_DEVOLUCION, "$rol|$huella").toString()
+
     /** UUID versión 5 (RFC 4122, SHA-1), igual que `uuid.uuid5` de Python. */
     fun uuid5(namespace: UUID, nombre: String): UUID {
         val ns = ByteBuffer.allocate(16)

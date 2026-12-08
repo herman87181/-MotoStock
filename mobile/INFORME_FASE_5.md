@@ -188,3 +188,32 @@ Archivos nuevos (paquete `com.motostock.mobile`):
 1. Prueba de integración del móvil contra el backend local, con un script `scripts/android_*`, cuando la base de pruebas esté libre: bootstrap, `activate-inicial`, venta offline, push y pull, y la transferencia móvil→PC con la app de escritorio.
 2. Prueba en un dispositivo real del escaneo y del Keystore.
 3. Comprobante PDF y su compartición.
+
+## Fase 5b
+
+Estado por tarea (ADR-0003 C, ADR-0007 y contratos vigentes; sin tocar `backend/`, `desktop/`, `docs/` ni `contracts/`).
+
+| # | Tarea | Estado |
+|---|-------|--------|
+| 1 | Operaciones EPOCA_ANTERIOR: resellar (solo sin recibo, consulta `GET /sync/operations/{id}`) o declarar no ocurrida (sin efecto, se conserva el registro). Sección "Pendientes de otra época" en Más | Hecho |
+| 2 | PIN local opcional (PBKDF2 210k, espera tras 3 fallos, bloqueo por inactividad/manual, "Olvidé mi PIN"); no toca sesión, cola ni autoridad | Hecho |
+| 3 | Cliente WebSocket (ADR-0007: ping 25 s, backoff con jitter, 4000/4001/4401/4403) y lector remoto (éxito solo tras ACK, ID estable por lectura) | Hecho |
+| 4 | Devoluciones y anulaciones (solo REST, ACTIVO, ID e Idempotency-Key deterministas, aptas antes que dañadas, motivo obligatorio, fórmula `importe_devolucion`) | Hecho |
+| 5 | Notificaciones locales de stock (sin FCM; solo cuando el nivel empeora) | Hecho |
+| 6 | Comprobante PDF interno no tributario y etiquetas PDF (A4 3x8, ZXing solo codifica) | Hecho (el dibujo del PDF no se prueba en JVM: Robolectric no soporta `PdfDocument`) |
+| 7 | Edición/desactivación offline de productos; asociar/desactivar códigos | Hecho. `GENERAR_CODIGO` bloqueado: el servidor asigna el código |
+| 8 | `scripts/android_e2e.sh` contra backend real sobre `motostock_test` | Hecho y en verde |
+
+Archivos nuevos principales: `seguridad/{PinLocal,BloqueoApp,AlmacenValoresSeguro}.kt`, `red/TiempoReal.kt`, `escaner/{LectorRemoto,Retroalimentacion}.kt`, `dominio/{Devoluciones,AlertasStock}.kt`, `datos/ServicioDevoluciones.kt`, `notificaciones/NotificadorStock.kt`, `documentos/*`, `ui/pantallas/{Lector,Devolucion,Etiquetas}.kt`, `scripts/android_e2e.sh`, pruebas en `src/test/.../{seguridad,escaner,documentos,e2e}` y `datos/DevolucionesTest.kt`.
+
+Hallazgos del revisor: P2-2 (stock fantasma de CREAR_PRODUCTO), P3-1, P3-3, P3-4, P3-10 y RN-55 confirmados y corregidos con prueba. P2-3 no se confirmó para ventas/entradas (el marcador se retira en la misma transacción que el snapshot); se corrigió para CREAR_PRODUCTO y se añadió prueba de pull paginado.
+
+Hallazgos del E2E real (corregidos en el cliente):
+- Los grupos de devolución publican la venta como `{id, estado}` (sin snapshot completo); el cliente fallaba al decodificar. Ahora aplica solo el estado y el fake del servidor refleja ese formato.
+- Para una anulación, el feed del servidor lleva `DEVUELTA_TOTAL` (el cambio se registra antes de fijar `ANULADA`). El cliente toma `estado_venta` de la respuesta REST y trata ANULADA como terminal. Es un defecto del backend (fuera de mi alcance): un dispositivo nuevo que haga pull desde cero verá `DEVUELTA_TOTAL`. Pendiente de decisión del coordinador.
+
+E2E (`scripts/android_e2e.sh`, puerto 8011, base `motostock_test` en 127.0.0.1:5433; se arrancó el contenedor `motostock-db-test-1` existente): login, activación inicial, categoría y producto offline, venta, devolución parcial, venta y anulación, transferencia móvil->PC (PC real vía API) y PC->móvil con venta offline. Resultado: 1 prueba, 0 fallos.
+
+Conteo real (`app/build/test-results/testDebugUnitTest`): 100 pruebas, 0 fallos, 0 errores, 1 omitida (el E2E, que sin `MOTOSTOCK_E2E_URL` se omite; con el script corre y pasa). `:app:lintDebug`: 0 errores, 5 avisos (AGP/Gradle y Kotlin con versión más nueva, falta icono de aplicación, AutoboxingStateCreation). `:app:assembleDebug`: correcto.
+
+Riesgos abiertos: espera del PIN basada en reloj de pared; un resellado coloca la operación al final de la secuencia de la nueva época; ediciones locales optimistas de producto pueden ser pisadas por un snapshot hasta que el servidor procese la operación; cámara, Keystore, FileProvider, notificaciones y vibración sin probar en dispositivo (no hay emulador); con cierre 4000 no se reconecta hasta volver a primer plano; el WebSocket solo funciona en primer plano (sin FCM); el E2E no cubre el lector remoto ni el WebSocket real contra el backend.

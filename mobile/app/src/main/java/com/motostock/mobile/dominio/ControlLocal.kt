@@ -88,7 +88,9 @@ data class ControlLocal(
                     central.transferenciaId != null -> congelar(central.transferenciaId)
                 central.estado == "MOBILE_ACTIVE" && central.dispositivoAutorizadoId == yo -> this
                 central.estado == "TRANSFERRING" && central.origenId == yo -> this
-                central.estado == "UNASSIGNED" -> this
+                // El servidor (respuesta real, nunca un timeout) dice que nadie tiene la autoridad:
+                // fue reasignada de forma explícita. Se pierde el permiso, la cola se conserva.
+                central.estado == "UNASSIGNED" -> copy(estado = EstadoLocal.SIN_PERMISO, motivo = "SIN_AUTORIDAD")
                 // Otra fuente tiene autoridad confirmada por el servidor (revocación explícita).
                 else -> copy(estado = EstadoLocal.SIN_PERMISO, motivo = "SIN_AUTORIDAD")
             }

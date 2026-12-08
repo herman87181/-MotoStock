@@ -486,3 +486,86 @@ data class ReporteVentasDiarias(
     val neto_centimos: Long,
     val metodos: List<MetodoReporte> = emptyList(),
 )
+
+// ---------- Devoluciones y anulaciones (solo online: docs/05 "no emitir devolución offline") ----------
+@Serializable
+data class DetalleDevolucionEntrada(val detalle_venta_id: String, val cantidad: Long, val reingresa_stock: Boolean = true)
+
+@Serializable
+data class ReembolsoEntrada(val metodo: String, val importe_centimos: Long)
+
+@Serializable
+data class DevolucionAlta(
+    val id: String,
+    val motivo: String,
+    val detalles: List<DetalleDevolucionEntrada>,
+    val reembolsos: List<ReembolsoEntrada> = emptyList(),
+    val fecha: String? = null,
+)
+
+@Serializable
+data class AnulacionAlta(
+    val id_anulacion: String,
+    val motivo: String,
+    val detalles: List<DetalleDevolucionEntrada>,
+    val reembolsos: List<ReembolsoEntrada> = emptyList(),
+    val fecha: String? = null,
+)
+
+@Serializable
+data class DetalleDevolucionRespuesta(
+    val detalle_venta_id: String,
+    val producto_id: String,
+    val cantidad: Long,
+    val reingresa_stock: Boolean,
+    val importe_centimos: Long,
+)
+
+@Serializable
+data class ReembolsoRespuesta(val id: String, val metodo: String, val importe_centimos: Long, val fecha: String)
+
+@Serializable
+data class DevolucionRespuesta(
+    val id: String,
+    val venta_id: String,
+    val tipo: String,
+    val motivo: String,
+    val importe_total_centimos: Long,
+    val detalles: List<DetalleDevolucionRespuesta> = emptyList(),
+    val reembolsos: List<ReembolsoRespuesta> = emptyList(),
+    val operacion_inventario_id: String? = null,
+    val fecha: String,
+    val estado_venta: String,
+)
+
+@Serializable
+data class DevolucionesLista(val items: List<DevolucionRespuesta>)
+
+// ---------- Contenidos de operaciones offline de catálogo (sync/push) ----------
+/** EDITAR_PRODUCTO: `ProductoPatch` + `id`. Solo se envían los campos que cambian. */
+@Serializable
+data class ProductoEditar(
+    val id: String,
+    val version_esperada: Long,
+    val categoria_id: String? = null,
+    val nombre: String? = null,
+    val marca: String? = null,
+    val numero_parte: String? = null,
+    val descripcion: String? = null,
+    val precio_venta_centimos: Long? = null,
+    val stock_minimo: Long? = null,
+)
+
+/** ACTIVAR_PRODUCTO, DESACTIVAR_PRODUCTO y DESACTIVAR_CODIGO: `VersionEsperada` + `id` del recurso. */
+@Serializable
+data class VersionRecurso(val id: String, val version_esperada: Long)
+
+/** ASOCIAR_CODIGO: `CodigoAlta` + `producto_id` (version_esperada es la del producto). */
+@Serializable
+data class CodigoAsociar(
+    val producto_id: String,
+    val id: String,
+    val codigo: String,
+    val formato: String,
+    val version_esperada: Long,
+)

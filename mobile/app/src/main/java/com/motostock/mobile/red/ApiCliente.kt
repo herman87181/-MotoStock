@@ -66,6 +66,9 @@ interface ApiMotoStock {
     suspend fun solicitar(entrada: ControlRequest): ControlRespuesta
     suspend fun dispositivos(): List<DispositivoItem>
     suspend fun reporteDiario(fecha: String?): ReporteVentasDiarias
+    suspend fun listarDevoluciones(ventaId: String): DevolucionesLista
+    suspend fun registrarDevolucion(ventaId: String, entrada: DevolucionAlta, cabeceras: CabecerasMutacion): DevolucionRespuesta
+    suspend fun anularVenta(ventaId: String, entrada: AnulacionAlta, cabeceras: CabecerasMutacion): DevolucionRespuesta
 }
 
 class ApiCliente(
@@ -141,11 +144,21 @@ class ApiCliente(
     override suspend fun reporteDiario(fecha: String?): ReporteVentasDiarias =
         obtener("reportes/ventas-diarias", ReporteVentasDiarias.serializer(), fecha?.let { mapOf("fecha" to it) } ?: emptyMap())
 
+    override suspend fun listarDevoluciones(ventaId: String): DevolucionesLista =
+        obtener("ventas/$ventaId/devoluciones", DevolucionesLista.serializer())
+
+    override suspend fun registrarDevolucion(ventaId: String, entrada: DevolucionAlta, cabeceras: CabecerasMutacion): DevolucionRespuesta =
+        mutacionComercial("ventas/$ventaId/devoluciones", entrada, DevolucionAlta.serializer(), DevolucionRespuesta.serializer(), cabeceras)
+
+    override suspend fun anularVenta(ventaId: String, entrada: AnulacionAlta, cabeceras: CabecerasMutacion): DevolucionRespuesta =
+        mutacionComercial("ventas/$ventaId/anular", entrada, AnulacionAlta.serializer(), DevolucionRespuesta.serializer(), cabeceras)
+
     /**
      * Mutación comercial REST con `Idempotency-Key`, `X-Control-Version` y
-     * `X-Generacion-Servidor`. El móvil con autoridad registra sus mutaciones por la
-     * cola (push ordenado por secuencia); esta vía existe para operaciones online
-     * que el contrato exponga solo por REST y reutiliza siempre la misma clave.
+     * `X-Generacion-Servidor`. El móvil con autoridad registra sus mutaciones offline
+     * por la cola (push ordenado por secuencia); esta vía es para operaciones solo
+     * online (devoluciones y anulaciones) y debe reutilizar siempre la misma clave
+     * al reintentar el mismo contenido.
      */
     suspend fun <E, R> mutacionComercial(
         ruta: String,
@@ -159,6 +172,12 @@ class ApiCliente(
         "X-Control-Version" to cabeceras.versionControl.toString(),
         "X-Generacion-Servidor" to cabeceras.generacionServidor,
     ))
+
+    /**
+     * Renueva el access token (refresh rotativo serializado). `true` si hay un token nuevo;
+     * `false` si la sesión terminó (refresh rechazado). Lo usa el WebSocket tras un 4401.
+     */
+    suspend fun renovarAcceso(accessUsado: String?): Boolean = withContext(Dispatchers.IO) { renovar(accessUsado) }
 
     // ---------------------------------------------------------------------------------
     private suspend fun <R> obtener(ruta: String, salida: KSerializer<R>, query: Map<String, String> = emptyMap()): R {

@@ -416,3 +416,46 @@ def test_importe_fuera_de_rango_se_rechaza_sin_error_interno(
     )
     assert respuesta.status_code == 422, respuesta.text
     assert respuesta.json()["error"]["codigo"] == "IMPORTE_FUERA_DE_RANGO"
+
+
+def test_anulacion_publica_venta_anulada_en_el_feed(
+    cliente: TestClient, desktop: dict[str, Any]
+) -> None:
+    producto = _producto(cliente, desktop)
+    venta = cliente.post(
+        f"{API}/ventas", json=_cuerpo_venta(producto), headers=cabeceras(desktop)
+    ).json()
+    detalle = venta["detalles"][0]
+    anulacion = cliente.post(
+        f"{API}/ventas/{venta['id']}/anular",
+        json={
+            "id_anulacion": str(uuid.uuid4()),
+            "motivo": "Cliente desistió",
+            "detalles": [
+                {
+                    "detalle_venta_id": detalle["id"],
+                    "cantidad": detalle["cantidad"],
+                    "reingresa_stock": True,
+                }
+            ],
+            "reembolsos": [
+                {"metodo": p["metodo"], "importe_centimos": p["importe_centimos"]}
+                for p in venta["pagos"]
+            ],
+        },
+        headers=cabeceras(desktop),
+    )
+    assert anulacion.status_code == 200, anulacion.text
+    assert anulacion.json()["estado_venta"] == "ANULADA"
+
+    pull = cliente.get(f"{API}/sync/pull", params={"cursor": 0}, headers=cabeceras(desktop))
+    assert pull.status_code == 200, pull.text
+    estados = [
+        cambio["contenido"]["estado"]
+        for grupo in pull.json()["grupos"]
+        for cambio in grupo["cambios"]
+        if cambio["entidad"] == "venta" and cambio["entidad_id"] == venta["id"]
+    ]
+    # El último cambio de la venta es el de la anulación, nunca DEVUELTA_TOTAL.
+    assert estados[-1] == "ANULADA"
+    assert "DEVUELTA_TOTAL" not in estados

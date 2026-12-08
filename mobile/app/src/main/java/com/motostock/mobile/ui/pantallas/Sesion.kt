@@ -82,3 +82,34 @@ fun PantallaCambioPassword(modelo: ModeloApp) {
         ) { Text("Guardar") }
     }
 }
+
+/** Pantalla de bloqueo: la cola y la sesión siguen intactas; solo se oculta la interfaz. */
+@Composable
+fun PantallaBloqueo(modelo: ModeloApp) {
+    var pin by androidx.compose.runtime.remember { mutableStateOf("") }
+    var aviso by androidx.compose.runtime.remember { mutableStateOf<String?>(null) }
+    var olvide by androidx.compose.runtime.remember { mutableStateOf(false) }
+    var password by androidx.compose.runtime.remember { mutableStateOf("") }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("MotoStock bloqueado", style = MaterialTheme.typography.headlineSmall)
+        Text("Ingresa tu PIN. Tus operaciones pendientes siguen guardadas.", style = MaterialTheme.typography.bodyMedium)
+        OutlinedTextField(
+            pin, { pin = it.filter(Char::isDigit).take(8) }, label = { Text("PIN") }, singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        aviso?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        Button(
+            onClick = { aviso = modelo.desbloquear(pin); pin = "" },
+            enabled = pin.length >= 4,
+            modifier = Modifier.fillMaxWidth(),
+        ) { Text("Desbloquear") }
+        TextButton(onClick = { olvide = !olvide }) { Text("Olvidé mi PIN") }
+        if (olvide) {
+            Text("Escribe la contraseña de tu cuenta (requiere conexión). Se quitará el PIN; no se borra nada.", style = MaterialTheme.typography.bodySmall)
+            OutlinedTextField(password, { password = it }, label = { Text("Contraseña") }, singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+            Button(onClick = { modelo.olvidePin(password); password = "" }, enabled = password.isNotEmpty() && !modelo.ocupado) { Text("Quitar PIN") }
+        }
+    }
+}

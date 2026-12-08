@@ -252,4 +252,194 @@ class SincronizacionTest {
         sync.sincronizar()
         assertEquals(EstadoOperacion.SINCRONIZADA, dao.todasLasOperaciones().first().estado)
     }
+
+    // ---------------------------------------------------------------- ADR-0003 C
+    /** Simula un ciclo completo de transferencias: servidor y móvil pasan a una época nueva con autoridad. */
+    private suspend fun saltoDeEpoca() {
+        servidor.version += 2
+        servidor.estado = "MOBILE_ACTIVE"
+        servidor.autorizado = servidor.movilId
+        val e = dao.estado()!!
+        dao.guardarEstado(e.conControl(e.control().copy(epoca = servidor.version, ultimaSecuencia = 0)))
+    }
+
+    private suspend fun ventaEnEpocaAnterior(): OperacionEntidad {
+        conAutoridad()
+        vender(p1, 1)
+        val original = dao.noSincronizadasEnOrden().single()
+        saltoDeEpoca()
+        runCatching { sync.enviarPendientes() }
+        return dao.operacion(original.id)!!
+    }
+
+    @Test
+    fun operacionDeEpocaAnteriorSeVuelveASellarConMismoIdYContenido() = runBlocking<Unit> {
+        val original = ventaEnEpocaAnterior()
+        assertEquals(ERROR_EPOCA_ANTERIOR, original.errorCodigo)
+        assertEquals(listOf(original.id), sync.operacionesDeEpocaAnterior().map { it.id })
+        assertTrue(sync.resellarOperacion(original.id))
+        val nueva = dao.operacion(original.id)!!
+        val control = dao.estado()!!.control()
+        assertEquals(control.epoca, nueva.epoca)
+        assertEquals(1L, nueva.secuenciaLocal)
+        assertEquals(1L, control.ultimaSecuencia)
+        assertEquals(original.contenido, nueva.contenido)
+        assertEquals(JsonCanonico.hashOperacion(nueva.tipo, Json.parseToJsonElement(nueva.contenido).jsonObject, control.epoca), nueva.hash)
+        assertEquals(EstadoOperacion.PENDIENTE, nueva.estado)
+        assertTrue(nueva.errorMensaje!!.contains("secuencia ${original.secuenciaLocal}"))
+        assertEquals(0, sync.operacionesDeEpocaAnterior().size)
+        sync.sincronizar()
+        assertEquals(EstadoOperacion.SINCRONIZADA, dao.operacion(original.id)!!.estado)
+        assertEquals(1, servidor.procesadas)
+        assertEquals(4L, stock(p1)) // una sola vez
+        assertEquals(0, dao.contarTodosEfectos())
+    }
+
+    @Test
+    fun siElServidorYaTieneReciboNoSeVuelveASellarNiSeDeclaraNoOcurrida() = runBlocking<Unit> {
+        conAutoridad()
+        vender(p1, 1)
+        val opId = dao.noSincronizadasEnOrden().single().id
+        servidor.perderRespuestaPush = 1 // el servidor procesó, la respuesta se perdió
+        assertThrows(ApiError::class.java) { runBlocking { sync.sincronizar() } }
+        saltoDeEpoca()
+        runCatching { sync.enviarPendientes() }
+        assertEquals(ERROR_EPOCA_ANTERIOR, dao.operacion(opId)!!.errorCodigo)
+        assertEquals(false, sync.declararNoOcurrida(opId, "no fue", true))
+        val adoptada = dao.operacion(opId)!!
+        assertEquals(EstadoOperacion.ACK_RECIBIDO, adoptada.estado)
+        assertEquals(1, adoptada.secuenciaLocal.toInt()) // no se tocó el sobre
+        sync.sincronizar()
+        assertEquals(EstadoOperacion.SINCRONIZADA, dao.operacion(opId)!!.estado)
+        assertEquals(1, servidor.procesadas)
+        assertEquals(4L, stock(p1))
+    }
+
+    @Test
+    fun declararNoOcurridaRetiraElEfectoYConservaElRegistro() = runBlocking<Unit> {
+        val original = ventaEnEpocaAnterior()
+        assertEquals(4L, stock(p1))
+        val sinConfirmar = assertThrows(Sincronizador.SyncError::class.java) { runBlocking { sync.declararNoOcurrida(original.id, "error de captura", false) } }
+        assertEquals("CONFIRMACION_REQUERIDA", sinConfirmar.codigo)
+        assertThrows(Sincronizador.SyncError::class.java) { runBlocking { sync.declararNoOcurrida(original.id, " ", true) } }
+        assertTrue(sync.declararNoOcurrida(original.id, "error de captura", true))
+        val op = dao.operacion(original.id)!!
+        assertEquals(EstadoOperacion.NO_OCURRIDA, op.estado)
+        assertEquals("error de captura", op.errorMensaje)
+        assertEquals(original.contenido, op.contenido)
+        assertEquals(5L, stock(p1))
+        assertEquals(0, dao.contarTodosEfectos())
+        assertEquals("NO_OCURRIDA", dao.venta(original.marcadorId!!)!!.estado)
+        assertEquals(0, dao.contarNoSincronizadas())
+        assertTrue(dao.todasLasOperaciones().any { it.id == original.id })
+        sync.sincronizar()
+        assertEquals(0, servidor.procesadas) // nunca se envía
+        assertEquals(5L, stock(p1))
+    }
+
+    @Test
+    fun decidirSobreEpocaAnteriorExigeAutoridadActiva() = runBlocking<Unit> {
+        val original = ventaEnEpocaAnterior()
+        val e = dao.estado()!!
+        dao.guardarEstado(e.conControl(e.control().copy(estado = EstadoLocal.SIN_PERMISO)))
+        val error = assertThrows(Sincronizador.SyncError::class.java) { runBlocking { sync.resellarOperacion(original.id) } }
+        assertEquals("SIN_AUTORIDAD", error.codigo)
+        assertEquals(EstadoOperacion.PENDIENTE, dao.operacion(original.id)!!.estado)
+    }
+
+    // ---------------------------------------------------------------- revisión P2/P3
+    @Test
+    fun stockInicialDeProductoOfflineEsEfectoPendienteYSeRetiraConElSnapshot() = runBlocking<Unit> {
+        conAutoridad()
+        val id = repo.crearProducto("cat-1", "Cadena", null, null, null, 4500, 3, null, emptyList())
+        assertEquals(0L, dao.producto(id)!!.stockBase) // B no contiene stock inventado
+        assertEquals(1, dao.contarTodosEfectos())
+        assertEquals(3L, stock(id))
+        sync.sincronizar()
+        assertEquals(3L, dao.producto(id)!!.stockBase)
+        assertEquals(0, dao.contarTodosEfectos())
+        assertEquals(3L, stock(id)) // no 6
+    }
+
+    @Test
+    fun altaDeProductoNoOcurridaNoDejaStockFantasma() = runBlocking<Unit> {
+        conAutoridad()
+        val id = repo.crearProducto("cat-1", "Cadena", null, null, null, 4500, 3, null, emptyList())
+        val op = dao.noSincronizadasEnOrden().single()
+        saltoDeEpoca()
+        runCatching { sync.enviarPendientes() }
+        assertTrue(sync.declararNoOcurrida(op.id, "duplicado", false))
+        assertEquals(0L, stock(id))
+        assertEquals(false, dao.producto(id)!!.activo)
+    }
+
+    @Test
+    fun cerrarSesionSeBloqueaConOperacionesConReciboNoIntegradas() = runBlocking<Unit> {
+        conAutoridad()
+        vender(p1, 1)
+        sync.enviarPendientes() // recibo sin pull: ACK_RECIBIDO
+        assertEquals(EstadoOperacion.ACK_RECIBIDO, dao.todasLasOperaciones().single().estado)
+        assertThrows(Sincronizador.SyncError::class.java) { runBlocking { sync.cerrarSesion() } }
+        sync.sincronizar()
+        assertEquals(0, dao.contarNoSincronizadas()) // integrada: ya no bloquea por pendientes
+    }
+
+    @Test
+    fun loteCortadoPorConflictoDejaLasSiguientesPendientes() = runBlocking<Unit> {
+        conAutoridad()
+        servidor.recortarTrasConflicto = true
+        servidor.productos.getValue(p1).stock = 1
+        vender(p1, 2)
+        vender(p2, 1, 2000)
+        sync.enviarPendientes()
+        assertEquals(listOf(EstadoOperacion.CONFLICTO, EstadoOperacion.PENDIENTE), dao.noSincronizadasEnOrden().map { it.estado })
+    }
+
+    @Test
+    fun pullPaginadoNoDescuentaDosVecesElStock() = runBlocking<Unit> {
+        conAutoridad()
+        vender(p1, 1)
+        vender(p2, 2, 2000)
+        servidor.perderRespuestaPush = 1
+        assertThrows(ApiError::class.java) { runBlocking { sync.sincronizar() } }
+        sync.traerCambios(limiteGrupos = 1)
+        assertEquals(0, dao.contarTodosEfectos())
+        assertEquals(4L, stock(p1))
+        assertEquals(8L, stock(p2))
+    }
+
+    // ---------------------------------------------------------------- catálogo offline
+    @Test
+    fun editarDesactivarYAsociarCodigosOfflineEncolanConLasVersionesEncadenadas() = runBlocking<Unit> {
+        conAutoridad()
+        sync.traerCambios()
+        val v0 = dao.producto(p1)!!.version
+        repo.editarProducto(p1, RepositorioLocal.CambiosProducto(nombre = "Bujía NGK", precioCentimos = 1800))
+        repo.asociarCodigo(p1, "7501031311309", "EAN_13")
+        val ops = dao.noSincronizadasEnOrden()
+        assertEquals(listOf("EDITAR_PRODUCTO", "ASOCIAR_CODIGO"), ops.map { it.tipo })
+        val edit = Json.parseToJsonElement(ops[0].contenido).jsonObject
+        assertEquals(v0.toString(), edit.getValue("version_esperada").toString())
+        assertEquals(setOf("id", "version_esperada", "nombre", "precio_venta_centimos"), edit.keys) // solo lo cambiado
+        val asoc = Json.parseToJsonElement(ops[1].contenido).jsonObject
+        assertEquals((v0 + 1).toString(), asoc.getValue("version_esperada").toString()) // la versión sube con cada operación
+        assertEquals(1800L, dao.producto(p1)!!.precioVentaCentimos)
+        assertEquals(v0 + 2, dao.producto(p1)!!.version)
+        assertNotNull(dao.buscarPorCodigo(listOf("7501031311309")))
+        // Duplicado y no quedarse sin códigos activos.
+        val dup = assertThrows(OperacionRechazada::class.java) { runBlocking { repo.asociarCodigo(p2, "7501031311309", "EAN_13") } }
+        assertEquals("CODIGO_DUPLICADO", dup.codigo)
+        repo.cambiarActivoProducto(p1, false)
+        assertEquals(false, dao.producto(p1)!!.activo)
+        assertEquals("DESACTIVAR_PRODUCTO", dao.noSincronizadasEnOrden().last().tipo)
+        val unico = dao.codigosDe(p1)
+        val e = assertThrows(OperacionRechazada::class.java) { runBlocking { repo.desactivarCodigo(unico.first().id) } }
+        assertEquals("UNICA_IDENTIFICACION", e.codigo) // solo hay uno activo (el asociado)
+        sync.sincronizar()
+        assertEquals(0, dao.contarNoSincronizadas())
+        // Sin autoridad no se registra nada.
+        val c = dao.estado()!!
+        dao.guardarEstado(c.conControl(c.control().copy(estado = EstadoLocal.SIN_PERMISO)))
+        assertEquals("SIN_AUTORIDAD", assertThrows(OperacionRechazada::class.java) { runBlocking { repo.editarProducto(p1, RepositorioLocal.CambiosProducto(nombre = "x")) } }.codigo)
+    }
 }

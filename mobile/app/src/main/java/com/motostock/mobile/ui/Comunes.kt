@@ -38,6 +38,7 @@ fun textoEstadoOperacion(estado: String): String = when (estado) {
     EstadoOperacion.SINCRONIZADA -> "Sincronizada"
     EstadoOperacion.ERROR -> "Error: requiere revisión"
     EstadoOperacion.CONFLICTO -> "Conflicto: requiere resolución"
+    EstadoOperacion.NO_OCURRIDA -> "Declarada no ocurrida (sin efecto)"
     else -> estado
 }
 

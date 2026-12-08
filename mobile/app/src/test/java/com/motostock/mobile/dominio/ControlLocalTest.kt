@@ -81,4 +81,14 @@ class ControlLocalTest {
         assertEquals(3, r.epoca)
         assertEquals(0, r.ultimaSecuencia)
     }
+
+    @Test
+    fun servidorSinAsignarRevocaElPermisoSinPerderLaCola() {
+        val activo = ControlLocal(EstadoLocal.ACTIVO, epoca = 3, generacion = "g", ultimaSecuencia = 4)
+        val central = ControlCentral("UNASSIGNED", null, 4, "g", 10)
+        val nuevo = activo.reconciliar(central, "yo")
+        assertEquals(EstadoLocal.SIN_PERMISO, nuevo.estado)
+        assertEquals(4L, nuevo.ultimaSecuencia)
+        // Sin respuesta del servidor no hay reconciliación: el permiso nunca caduca por tiempo.
+    }
 }

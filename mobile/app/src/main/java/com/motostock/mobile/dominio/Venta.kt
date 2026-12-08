@@ -35,9 +35,19 @@ object ReglasVenta {
                 throw VentaInvalida("STOCK_INSUFICIENTE", "Stock insuficiente: hay ${it.stockDisponible} unidades.")
             }
         }
-        val subtotales = lineas.map { Math.multiplyExact(it.cantidad, it.precioUnitario) }
+        val subtotales = lineas.map {
+            try {
+                Math.multiplyExact(it.cantidad, it.precioUnitario)
+            } catch (e: ArithmeticException) {
+                throw VentaInvalida("IMPORTE_FUERA_DE_RANGO", "Importe demasiado alto.")
+            }
+        }
         subtotales.forEach { if (it > Dinero.CENTIMOS_MAX) throw VentaInvalida("IMPORTE_FUERA_DE_RANGO", "Importe demasiado alto.") }
-        val subtotal = subtotales.fold(0L) { a, b -> Math.addExact(a, b) }
+        val subtotal = try {
+            subtotales.fold(0L) { a, b -> Math.addExact(a, b) }
+        } catch (e: ArithmeticException) {
+            throw VentaInvalida("IMPORTE_FUERA_DE_RANGO", "Importe demasiado alto.")
+        }
         if (subtotal > Dinero.CENTIMOS_MAX) throw VentaInvalida("IMPORTE_FUERA_DE_RANGO", "Importe demasiado alto.")
         if (descuento < 0 || descuento > subtotal) {
             throw VentaInvalida("DESCUENTO_INVALIDO", "El descuento no puede superar el subtotal.")
@@ -68,7 +78,11 @@ object ReglasVenta {
             if (pagos.isNotEmpty()) throw VentaInvalida("PAGO_INVALIDO", "Una venta de total cero no lleva pagos.")
             return
         }
-        val suma = pagos.fold(0L) { a, p -> Math.addExact(a, p.importe) }
+        val suma = try {
+            pagos.fold(0L) { a, p -> Math.addExact(a, p.importe) }
+        } catch (e: ArithmeticException) {
+            throw VentaInvalida("IMPORTE_FUERA_DE_RANGO", "Importe demasiado alto.")
+        }
         if (suma != total) throw VentaInvalida("PAGOS_NO_CUADRAN", "La suma de pagos debe igualar el total.")
     }
 }

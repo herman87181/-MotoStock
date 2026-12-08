@@ -790,7 +790,11 @@ def _registrar_devolucion(
         )
     for detalle, cantidad, _, _ in lineas:
         devueltos[detalle.id] = devueltos.get(detalle.id, 0) + cantidad
-    venta.estado = _estado_tras_devolucion(sesion, venta, devueltos)
+    # La anulación fija su estado aquí, antes de publicar el cambio de la venta,
+    # para que el feed de sincronización no muestre DEVUELTA_TOTAL.
+    venta.estado = (
+        "ANULADA" if tipo == "ANULACION" else _estado_tras_devolucion(sesion, venta, devueltos)
+    )
     venta.version += 1
     if tipo == "ANULACION":
         venta.motivo_anulacion = motivo

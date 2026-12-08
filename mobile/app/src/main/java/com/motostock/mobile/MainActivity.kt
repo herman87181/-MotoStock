@@ -1,6 +1,9 @@
 package com.motostock.mobile
 
+import android.Manifest
+import android.os.Build
 import android.os.Bundle
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -27,13 +30,17 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.motostock.mobile.escaner.FaseLector
 import com.motostock.mobile.ui.ModeloApp
+import com.motostock.mobile.ui.pantallas.PantallaBloqueo
 import com.motostock.mobile.ui.pantallas.PantallaCambioPassword
 import com.motostock.mobile.ui.pantallas.PantallaConfiguracion
 import com.motostock.mobile.ui.pantallas.PantallaControl
 import com.motostock.mobile.ui.pantallas.PantallaEscanear
+import com.motostock.mobile.ui.pantallas.PantallaEtiquetas
 import com.motostock.mobile.ui.pantallas.PantallaInicio
 import com.motostock.mobile.ui.pantallas.PantallaInventario
+import com.motostock.mobile.ui.pantallas.PantallaLectorRemoto
 import com.motostock.mobile.ui.pantallas.PantallaLogin
 import com.motostock.mobile.ui.pantallas.PantallaMas
 import com.motostock.mobile.ui.pantallas.PantallaProductos
@@ -51,6 +58,28 @@ class MainActivity : ComponentActivity() {
                 Surface(modifier = Modifier.fillMaxSize()) { Raiz() }
             }
         }
+    }
+
+    private val pedirNotificaciones =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { /* opcional: negar no cambia nada */ }
+
+    override fun onStart() {
+        super.onStart()
+        val contenedor = (application as MotoStockApp).contenedor
+        contenedor.bloqueo.alVolverAPrimerPlano()
+        // La conexión en tiempo real y la cámara del lector solo viven en primer plano.
+        contenedor.conectarTiempoReal()
+        if (Build.VERSION.SDK_INT >= 33 && contenedor.haySesion && !contenedor.pidioNotificaciones) {
+            contenedor.pidioNotificaciones = true
+            pedirNotificaciones.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        val contenedor = (application as MotoStockApp).contenedor
+        contenedor.bloqueo.alSalirDePrimerPlano()
+        contenedor.desconectarTiempoReal()
     }
 
     override fun onResume() {
@@ -80,6 +109,16 @@ private fun Raiz(modelo: ModeloApp = viewModel()) {
     }
     if (!modelo.haySesion) {
         Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { p -> Box(Modifier.padding(p)) { PantallaLogin(modelo) } }
+        return
+    }
+    val bloqueada by modelo.bloqueada.collectAsState()
+    if (bloqueada) {
+        Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { p -> Box(Modifier.padding(p)) { PantallaBloqueo(modelo) } }
+        return
+    }
+    val lector by modelo.estadoLector.collectAsState()
+    if (lector.fase != FaseLector.INACTIVO) {
+        Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { p -> Box(Modifier.padding(p)) { PantallaLectorRemoto(modelo) } }
         return
     }
     if (estado?.debeCambiarPassword == true) {
@@ -120,6 +159,7 @@ private fun Raiz(modelo: ModeloApp = viewModel()) {
             composable("inventario") { PantallaInventario(modelo) }
             composable("control") { PantallaControl(modelo) }
             composable("sync") { PantallaSync(modelo) }
+            composable("etiquetas") { PantallaEtiquetas(modelo) }
             composable("reporte") { PantallaReporte(modelo) }
             composable("config") { PantallaConfiguracion(modelo) }
         }

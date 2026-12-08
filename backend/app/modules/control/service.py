@@ -111,8 +111,12 @@ def confirmar_vinculacion(sesion: Session, contexto: Contexto, token: str) -> di
         raise ErrorMotoStock(
             "SOLO_MOVIL", "Solo el móvil confirma la vinculación.", status_code=403
         )
+    # FOR UPDATE: dos confirmaciones simultáneas del mismo código se serializan y la
+    # segunda ve el token usado (409) en vez de chocar con el índice único (500).
     entidad = sesion.scalar(
-        select(TokenVinculacion).where(TokenVinculacion.token_hash == hash_token(token))
+        select(TokenVinculacion)
+        .where(TokenVinculacion.token_hash == hash_token(token))
+        .with_for_update()
     )
     if entidad is None or entidad.utilizado_en is not None or entidad.expiracion <= _ahora():
         raise ErrorMotoStock(

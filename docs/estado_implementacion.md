@@ -412,3 +412,31 @@ tras commit y `scanner.stop`.
   gráfica en este entorno); los widgets nuevos solo pasan `flutter analyze`.
 - Build Windows no verificado (requiere runner Windows).
 - La Actividad filtra por entidad y acción; no por fechas.
+
+## Fases 5, 5b y 9 — Android, revisión e integración (2026-12-08)
+
+Estado al cerrar la sesión de Claude Code. Todo está commiteado en local; no se hizo push.
+
+| Verificación | Resultado |
+|---|---|
+| Backend `uv run pytest` (PostgreSQL 17 `_test`) | 172 pasadas, 0 fallidas |
+| Escritorio `flutter analyze` / `flutter test` | limpio / 39 pasadas, 2 omitidas |
+| Android `./gradlew :app:testDebugUnitTest` | 100 pruebas, 0 fallos, 1 omitida (e2e) |
+| Android contra backend real `scripts/android_e2e.sh` | 1/1 (lo ejecutó el implementador) |
+| Carga 10 000 SKU (`scripts/carga_local.sh`) | p95 12 ms por código, 47 ms por texto (línea base local) |
+
+- Android: detalle en `mobile/INFORME_FASE_5.md` (secciones fase 5 y 5b).
+- Auditoría de integración y matriz AC-01..AC-35: `docs/auditorias/FASE_09_INTEGRACION.md`.
+
+### Pendientes para quien continúe (OpenCode)
+
+1. Probar en un dispositivo Android real: cámara, Keystore, PDF compartido, notificaciones, vibración y lector remoto con la PC.
+2. Windows: build, instalación limpia y smoke. Los tokens del escritorio se guardan sin cifrar en Windows (F9-10).
+3. Hacer el E2E del WebSocket móvil contra el backend real (hoy solo hay pruebas con un servidor simulado).
+4. UI de conteo: avisar si el stock cambió desde que se inició el conteo (F9-11, decisión H-22).
+5. Riesgos abiertos de Android, listados al final de `mobile/INFORME_FASE_5.md`: espera del PIN con reloj de pared, orden de las operaciones reselladas, ediciones optimistas pisadas por un snapshot.
+6. Fase 10 (despliegue en Render/Supabase, backups, AC-32): **solo con autorización explícita del propietario**.
+
+Reglas prácticas:
+- El backend, los e2e de escritorio y Android, y la prueba de carga comparten la base `motostock_test`: no ejecutarlos a la vez.
+- `flutter` no está en el PATH: usar `~/.local/share/flutter/bin/flutter`.

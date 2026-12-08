@@ -119,8 +119,10 @@ class Hub:
 
     async def cerrar(self, conexion: Conexion, motivo: str) -> None:
         """Avisa con un motivo genérico y cierra; el cliente vuelve a autenticarse."""
+        # Si el aviso falla (socket roto), el cierre se intenta igual.
         with contextlib.suppress(Exception):
             await conexion.enviar(sobre("session.revoked", {"motivo": motivo}))
+        with contextlib.suppress(Exception):
             await conexion.websocket.close(code=CIERRE_SESION_REVOCADA)
         self.retirar(conexion)
 

@@ -122,21 +122,95 @@ fun PantallaProductos(modelo: ModeloApp) {
 @Composable
 private fun DialogoProducto(modelo: ModeloApp, p: ProductoProyectado, cerrar: () -> Unit) {
     var codigos by remember { mutableStateOf<List<CodigoEntidad>>(emptyList()) }
-    LaunchedEffect(p.producto.id) { codigos = modelo.codigosDe(p.producto.id) }
+    val estado by modelo.estado.collectAsState()
+    val puede = estado?.estadoControl == "ACTIVO" && !modelo.ocupado
+    var editando by remember { mutableStateOf(false) }
+    var escaneando by remember { mutableStateOf(false) }
+    val refrescar = { cerrar() }
+    LaunchedEffect(p.producto.id, modelo.ocupado) { codigos = modelo.codigosDe(p.producto.id) }
+    if (editando) {
+        DialogoEditarProducto(modelo, p) { editando = false; refrescar() }
+        return
+    }
     AlertDialog(
         onDismissRequest = cerrar,
         confirmButton = { TextButton(onClick = cerrar) { Text("Cerrar") } },
         title = { Text(p.producto.nombre) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("Código interno: ${p.producto.codigoInterno}")
                 Text("Precio: ${Dinero.formatear(p.producto.precioVentaCentimos)}")
                 Text("Stock proyectado: ${p.stockProyectado} (base sincronizada ${p.producto.stockBase})")
                 p.producto.stockMinimo?.let { Text("Stock mínimo: $it") }
+                if (!p.producto.activo) Text("Producto inactivo", color = MaterialTheme.colorScheme.error)
                 HorizontalDivider()
-                codigos.forEach { Text("${it.codigo} · ${it.formato} · ${it.tipo}" + if (!it.activo) " (inactivo)" else "") }
+                codigos.forEach { c ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("${c.codigo} · ${c.formato} · ${c.tipo}" + if (!c.activo) " (inactivo)" else "", Modifier.weight(1f))
+                        if (c.activo) TextButton(onClick = { modelo.desactivarCodigo(c.id) {} }, enabled = puede) { Text("Quitar") }
+                    }
+                }
+                if (escaneando) {
+                    Box(Modifier.fillMaxWidth().height(180.dp)) {
+                        VistaEscaner(Modifier.fillMaxSize()) { leido ->
+                            escaneando = false
+                            modelo.asociarCodigo(p.producto.id, leido.codigo, leido.formato) {}
+                        }
+                    }
+                }
+                if (puede) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedButton(onClick = { editando = true }) { Text("Editar") }
+                        OutlinedButton(onClick = { escaneando = !escaneando }) { Text(if (escaneando) "Cancelar" else "Asociar código") }
+                    }
+                    OutlinedButton(onClick = { modelo.cambiarActivoProducto(p.producto.id, !p.producto.activo, refrescar) }) {
+                        Text(if (p.producto.activo) "Desactivar producto" else "Activar producto")
+                    }
+                } else {
+                    Text("Editar requiere la autoridad de este móvil.", style = MaterialTheme.typography.bodySmall)
+                }
             }
         },
+    )
+}
+
+@Composable
+private fun DialogoEditarProducto(modelo: ModeloApp, p: ProductoProyectado, cerrar: () -> Unit) {
+    var nombre by remember { mutableStateOf(p.producto.nombre) }
+    var marca by remember { mutableStateOf(p.producto.marca ?: "") }
+    var parte by remember { mutableStateOf(p.producto.numeroParte ?: "") }
+    var precio by remember { mutableStateOf(Dinero.formatear(p.producto.precioVentaCentimos).removePrefix("S/ ").replace(",", "")) }
+    var minimo by remember { mutableStateOf(p.producto.stockMinimo?.toString() ?: "") }
+    val precioNuevo = Dinero.parsear(precio)
+    AlertDialog(
+        onDismissRequest = cerrar,
+        title = { Text("Editar producto") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedTextField(nombre, { nombre = it }, label = { Text("Nombre") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(marca, { marca = it }, label = { Text("Marca") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(parte, { parte = it }, label = { Text("Número de parte") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(precio, { precio = it }, label = { Text("Precio (S/)") }, singleLine = true, isError = precioNuevo == null, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal), modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(minimo, { minimo = it.filter(Char::isDigit) }, label = { Text("Stock mínimo") }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), modifier = Modifier.fillMaxWidth())
+                Text("El stock no se edita aquí: cambia solo con movimientos.", style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = {
+            TextButton(
+                enabled = precioNuevo != null && nombre.isNotBlank() && !modelo.ocupado,
+                onClick = {
+                    val cambios = RepositorioLocal.CambiosProducto(
+                        nombre = nombre.takeIf { it.trim() != p.producto.nombre },
+                        marca = marca.takeIf { it.isNotBlank() && it.trim() != (p.producto.marca ?: "") },
+                        numeroParte = parte.takeIf { it.isNotBlank() && it.trim() != (p.producto.numeroParte ?: "") },
+                        precioCentimos = precioNuevo?.takeIf { it != p.producto.precioVentaCentimos },
+                        stockMinimo = minimo.toLongOrNull()?.takeIf { it != p.producto.stockMinimo },
+                    )
+                    modelo.editarProducto(p.producto.id, cambios, cerrar)
+                },
+            ) { Text("Guardar") }
+        },
+        dismissButton = { TextButton(onClick = cerrar) { Text("Cancelar") } },
     )
 }
 

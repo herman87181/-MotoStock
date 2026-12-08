@@ -86,6 +86,7 @@ dependencies {
     implementation(libs.androidx.camera.view)
     implementation(libs.mlkit.barcode.scanning)
 
+    implementation(libs.zxing.core) // solo codifica códigos de barras (etiquetas PDF); no lee nada
     implementation(libs.okhttp)
     implementation(libs.kotlinx.serialization.json)
 

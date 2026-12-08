@@ -19,7 +19,10 @@ import com.motostock.mobile.red.JsonContrato
 import com.motostock.mobile.red.LineaVenta
 import com.motostock.mobile.red.PagoEntrada
 import com.motostock.mobile.red.ProductoAlta
+import com.motostock.mobile.red.CodigoAsociar
 import com.motostock.mobile.red.ProductoCantidad
+import com.motostock.mobile.red.ProductoEditar
+import com.motostock.mobile.red.VersionRecurso
 import com.motostock.mobile.red.VentaAlta
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.jsonObject
@@ -229,15 +232,16 @@ class RepositorioLocal(
         )
         encolar(
             estado.copy(contadorProducto = estado.contadorProducto + 1),
-            "CREAR_PRODUCTO", alta, ProductoAlta.serializer(), emptyMap(), "producto" to id,
+            "CREAR_PRODUCTO", alta, ProductoAlta.serializer(), if (stockInicial > 0) mapOf(id to stockInicial) else emptyMap(), "producto" to id,
         )
-        // El producto nuevo no tiene base central: su stock inicial es su propio estado
-        // local hasta que el pull traiga el snapshot del servidor (mismo ID).
+        // B arranca en 0: el stock inicial es un efecto pendiente (P) que se retira cuando el pull
+        // trae el snapshot del servidor (mismo ID) o al declarar la operación no ocurrida. Si el
+        // servidor rechaza el alta, no queda stock fantasma en B.
         dao.guardarProducto(
             ProductoEntidad(
                 id = id, categoriaId = categoriaId, codigoInterno = codigoInterno, nombre = limpio,
                 marca = alta.marca, numeroParte = alta.numero_parte, descripcion = alta.descripcion,
-                precioVentaCentimos = precioCentimos, stockBase = stockInicial, stockMinimo = stockMinimo,
+                precioVentaCentimos = precioCentimos, stockBase = 0, stockMinimo = stockMinimo,
                 activo = true, version = 1, versionStock = 1, origenLocal = true,
             ),
         )
@@ -246,6 +250,86 @@ class RepositorioLocal(
                 CodigoEntidad(barraInterna.id, id, codigoInterno, "INTERNO", "CODE_128", true, 1),
         )
         id
+    }
+
+    // ---------- Edición de catálogo (EDITAR/ACTIVAR/DESACTIVAR_PRODUCTO, ASOCIAR/DESACTIVAR_CODIGO) ----------
+    /** Cambios opcionales de un producto; solo lo no nulo se envía y se aplica. */
+    data class CambiosProducto(
+        val nombre: String? = null, val marca: String? = null, val numeroParte: String? = null,
+        val precioCentimos: Long? = null, val stockMinimo: Long? = null,
+    )
+
+    suspend fun editarProducto(productoId: String, cambios: CambiosProducto) = db.withTransaction {
+        val estado = estadoConAutoridad()
+        val p = dao.producto(productoId) ?: throw OperacionRechazada("PRODUCTO_NO_EXISTE", "Producto no encontrado.")
+        val nombre = cambios.nombre?.trim()
+        if (nombre != null && (nombre.isEmpty() || nombre.length > 200)) throw OperacionRechazada("NOMBRE_INVALIDO", "El nombre debe tener entre 1 y 200 caracteres.")
+        cambios.precioCentimos?.let {
+            if (it <= 0 || it > 999_999_999_999L) throw OperacionRechazada("PRECIO_INVALIDO", "El precio debe ser mayor que cero.")
+        }
+        cambios.stockMinimo?.let {
+            if (it < 0 || it > 2_000_000_000L) throw OperacionRechazada("STOCK_INVALIDO", "El stock mínimo no puede ser negativo.")
+        }
+        val marca = cambios.marca?.trim()?.ifEmpty { null }
+        val parte = cambios.numeroParte?.trim()?.ifEmpty { null }
+        val contenido = ProductoEditar(
+            id = productoId, version_esperada = p.version, nombre = nombre, marca = marca, numero_parte = parte,
+            precio_venta_centimos = cambios.precioCentimos, stock_minimo = cambios.stockMinimo,
+        )
+        if (nombre == null && marca == null && parte == null && cambios.precioCentimos == null && cambios.stockMinimo == null) {
+            throw OperacionRechazada("SIN_CAMBIOS", "No hay cambios que guardar.")
+        }
+        encolar(estado, "EDITAR_PRODUCTO", contenido, ProductoEditar.serializer(), emptyMap(), null)
+        // El servidor sube la versión en 1: la siguiente operación local espera esa versión.
+        dao.guardarProducto(
+            p.copy(
+                nombre = nombre ?: p.nombre, marca = marca ?: p.marca, numeroParte = parte ?: p.numeroParte,
+                precioVentaCentimos = cambios.precioCentimos ?: p.precioVentaCentimos,
+                stockMinimo = cambios.stockMinimo ?: p.stockMinimo, version = p.version + 1,
+            ),
+        )
+    }
+
+    suspend fun cambiarActivoProducto(productoId: String, activar: Boolean) = db.withTransaction {
+        val estado = estadoConAutoridad()
+        val p = dao.producto(productoId) ?: throw OperacionRechazada("PRODUCTO_NO_EXISTE", "Producto no encontrado.")
+        if (p.activo == activar) throw OperacionRechazada("SIN_CAMBIOS", if (activar) "El producto ya está activo." else "El producto ya está inactivo.")
+        encolar(
+            estado, if (activar) "ACTIVAR_PRODUCTO" else "DESACTIVAR_PRODUCTO",
+            VersionRecurso(productoId, p.version), VersionRecurso.serializer(), emptyMap(), null,
+        )
+        dao.guardarProducto(p.copy(activo = activar, version = p.version + 1))
+    }
+
+    /** Asocia un código de fábrica escaneado; mismas validaciones y duplicados que el alta de producto. */
+    suspend fun asociarCodigo(productoId: String, codigoLeido: String, formato: String): String = db.withTransaction {
+        val estado = estadoConAutoridad()
+        val p = dao.producto(productoId) ?: throw OperacionRechazada("PRODUCTO_NO_EXISTE", "Producto no encontrado.")
+        val codigo = Codigos.limpiarTransporte(codigoLeido)
+        Codigos.validar(codigo, formato)?.let { throw OperacionRechazada("CODIGO_INVALIDO", "Código $codigo: $it") }
+        if (dao.contarCodigos(Codigos.variantesEquivalentes(codigo)) > 0) {
+            throw OperacionRechazada("CODIGO_DUPLICADO", "El código $codigo ya está asociado a un producto.")
+        }
+        val id = nuevoId()
+        encolar(
+            estado, "ASOCIAR_CODIGO", CodigoAsociar(productoId, id, codigo, formato, p.version),
+            CodigoAsociar.serializer(), emptyMap(), null,
+        )
+        dao.guardarCodigos(listOf(CodigoEntidad(id, productoId, codigo, "FABRICA", formato, true, 1)))
+        dao.guardarProducto(p.copy(version = p.version + 1)) // el servidor sube la versión del producto
+        id
+    }
+
+    /** Desactiva un código; el producto debe conservar al menos uno activo (UNICA_IDENTIFICACION). */
+    suspend fun desactivarCodigo(codigoId: String) = db.withTransaction {
+        val estado = estadoConAutoridad()
+        val c = dao.codigo(codigoId) ?: throw OperacionRechazada("CODIGO_NO_EXISTE", "Código no encontrado.")
+        if (!c.activo) throw OperacionRechazada("SIN_CAMBIOS", "El código ya está inactivo.")
+        if (dao.codigosDe(c.productoId).count { it.activo && it.id != c.id } == 0) {
+            throw OperacionRechazada("UNICA_IDENTIFICACION", "El producto quedaría sin código activo.")
+        }
+        encolar(estado, "DESACTIVAR_CODIGO", VersionRecurso(codigoId, c.version), VersionRecurso.serializer(), emptyMap(), null)
+        dao.guardarCodigos(listOf(c.copy(activo = false, version = c.version + 1)))
     }
 
     // ---------- Conteos ----------

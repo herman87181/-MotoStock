@@ -37,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.motostock.mobile.datos.OperacionEntidad
 import com.motostock.mobile.dominio.Dinero
 import com.motostock.mobile.red.ConflictoItem
 import com.motostock.mobile.ui.BannerEstado
@@ -54,10 +55,15 @@ fun PantallaMas(modelo: ModeloApp, ir: (String) -> Unit) {
             "inventario" to "Inventario: ingresos y conteos",
             "control" to "Dispositivos y control",
             "sync" to "Sincronización y conflictos",
+            "etiquetas" to "Etiquetas PDF con código de barras",
             "reporte" to "Resumen de ventas del día",
             "config" to "Configuración y sesión",
         ).forEach { (ruta, titulo) ->
             ListItem(headlineContent = { Text(titulo) }, modifier = Modifier.clickable { ir(ruta) })
+            HorizontalDivider()
+        }
+        if (modelo.pinConfigurado) {
+            ListItem(headlineContent = { Text("Bloquear ahora") }, modifier = Modifier.clickable { modelo.bloquearAhora() })
             HorizontalDivider()
         }
     }
@@ -212,7 +218,9 @@ fun PantallaSync(modelo: ModeloApp) {
     val resumen by modelo.resumen.collectAsState()
     val operaciones by modelo.operaciones.collectAsState()
     var resolviendo by remember { mutableStateOf<ConflictoItem?>(null) }
+    val enEpocaAnterior by modelo.cantidadEpocaAnterior.collectAsState()
     LaunchedEffect(resumen.conflictos) { if (resumen.conflictos > 0) modelo.cargarConflictos() }
+    LaunchedEffect(enEpocaAnterior) { modelo.cargarEpocaAnterior() }
     LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         item { BannerEstado(estado, resumen) }
         item {
@@ -231,6 +239,19 @@ fun PantallaSync(modelo: ModeloApp) {
                     Text(c.contenido.toString().take(400), style = MaterialTheme.typography.bodySmall)
                     Button(onClick = { resolviendo = c }, enabled = estado?.estadoControl == "ACTIVO") { Text("Resolver") }
                 }
+            }
+        }
+        if (modelo.epocaAnterior.isNotEmpty()) {
+            item { Text("Pendientes de otra época", style = MaterialTheme.typography.titleMedium) }
+            item {
+                Text(
+                    "Estas operaciones se hicieron en una época anterior y el servidor no las aceptó. Nunca tuvieron recibo. " +
+                        "Decide una por una: volver a sellarla con la época vigente o declararla no ocurrida.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            items(modelo.epocaAnterior, key = { "e" + it.id }) { op ->
+                TarjetaEpocaAnterior(modelo, op, puedeDecidir = estado?.estadoControl == "ACTIVO")
             }
         }
         item { Text("Cola local (más recientes primero)", style = MaterialTheme.typography.titleMedium) }
@@ -338,7 +359,92 @@ fun PantallaConfiguracion(modelo: ModeloApp) {
         OutlinedTextField(nueva, { nueva = it }, label = { Text("Nueva") }, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
         Button(onClick = { modelo.cambiarPassword(actual, nueva); actual = ""; nueva = "" }, enabled = actual.isNotEmpty() && nueva.isNotEmpty() && !modelo.ocupado) { Text("Guardar contraseña") }
         HorizontalDivider()
+        SeccionPin(modelo)
+        HorizontalDivider()
         Text("Cerrar sesión se bloquea si hay operaciones sin sincronizar o si este móvil tiene la autoridad.", style = MaterialTheme.typography.bodySmall)
         OutlinedButton(onClick = { modelo.cerrarSesion() }, enabled = !modelo.ocupado) { Text("Cerrar sesión") }
+    }
+}
+
+@Composable
+private fun TarjetaEpocaAnterior(modelo: ModeloApp, op: OperacionEntidad, puedeDecidir: Boolean) {
+    var descartando by remember { mutableStateOf(false) }
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("#${op.secuenciaLocal} · ${op.tipo} · época ${op.epoca}", fontWeight = FontWeight.SemiBold)
+            Text("Hecha el ${fechaLima(op.fechaDispositivo)}", style = MaterialTheme.typography.bodySmall)
+            op.errorMensaje?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            if (!puedeDecidir) Text("Solo se puede decidir cuando este móvil tiene la autoridad activa.", style = MaterialTheme.typography.bodySmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { modelo.resellar(op.id) }, enabled = puedeDecidir && !modelo.ocupado) { Text("Volver a sellar") }
+                OutlinedButton(onClick = { descartando = true }, enabled = puedeDecidir && !modelo.ocupado) { Text("No ocurrió") }
+            }
+        }
+    }
+    if (descartando) {
+        var motivo by remember { mutableStateOf("") }
+        var confirmo by remember { mutableStateOf(false) }
+        val comercial = op.tipo == "REGISTRAR_VENTA" || op.tipo == "ENTRADA"
+        AlertDialog(
+            onDismissRequest = { descartando = false },
+            title = { Text("Declarar no ocurrida") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("La operación se conserva en el registro, pero sin efecto. Otras operaciones que dependan de ella pueden fallar.")
+                    OutlinedTextField(motivo, { motivo = it }, label = { Text("Motivo") }, modifier = Modifier.fillMaxWidth())
+                    if (comercial) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(confirmo, { confirmo = it })
+                            Text("Confirmo que no hubo venta ni ingreso físico.")
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { modelo.declararNoOcurrida(op.id, motivo, confirmo); descartando = false },
+                    enabled = motivo.isNotBlank() && (!comercial || confirmo),
+                ) { Text("Declarar") }
+            },
+            dismissButton = { TextButton(onClick = { descartando = false }) { Text("Cancelar") } },
+        )
+    }
+}
+
+/** PIN local opcional: protege la pantalla; no sustituye el login ni da autoridad de escritura. */
+@Composable
+private fun SeccionPin(modelo: ModeloApp) {
+    var actual by remember { mutableStateOf("") }
+    var nuevo by remember { mutableStateOf("") }
+    var repetido by remember { mutableStateOf("") }
+    val numerico = KeyboardOptions(keyboardType = KeyboardType.NumberPassword)
+    val oculto = androidx.compose.ui.text.input.PasswordVisualTransformation()
+    Text("PIN de bloqueo", style = MaterialTheme.typography.titleMedium)
+    Text(
+        "Bloquea la pantalla al volver a la app tras un tiempo sin usarla. No cierra la sesión, no borra la cola " +
+            "y no da permiso para registrar operaciones.",
+        style = MaterialTheme.typography.bodySmall,
+    )
+    if (modelo.pinConfigurado) {
+        OutlinedTextField(actual, { actual = it.filter(Char::isDigit).take(8) }, label = { Text("PIN actual") }, singleLine = true, visualTransformation = oculto, keyboardOptions = numerico, modifier = Modifier.fillMaxWidth())
+    }
+    OutlinedTextField(nuevo, { nuevo = it.filter(Char::isDigit).take(8) }, label = { Text("PIN nuevo (4 a 8 dígitos)") }, singleLine = true, visualTransformation = oculto, keyboardOptions = numerico, modifier = Modifier.fillMaxWidth())
+    OutlinedTextField(repetido, { repetido = it.filter(Char::isDigit).take(8) }, label = { Text("Repite el PIN nuevo") }, singleLine = true, visualTransformation = oculto, keyboardOptions = numerico, modifier = Modifier.fillMaxWidth())
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (modelo.pinConfigurado) {
+            Button(onClick = { modelo.cambiarPin(actual, nuevo, repetido); actual = ""; nuevo = ""; repetido = "" }, enabled = actual.isNotEmpty() && nuevo.isNotEmpty()) { Text("Cambiar PIN") }
+            OutlinedButton(onClick = { modelo.quitarPin(actual); actual = ""; nuevo = ""; repetido = "" }, enabled = actual.isNotEmpty()) { Text("Quitar PIN") }
+        } else {
+            Button(onClick = { modelo.configurarPin(nuevo, repetido); nuevo = ""; repetido = "" }, enabled = nuevo.isNotEmpty()) { Text("Configurar PIN") }
+        }
+    }
+    if (modelo.pinConfigurado) {
+        val opciones = listOf(0L to "Al salir", 60_000L to "1 minuto", 300_000L to "5 minutos")
+        Text("Bloquear tras estar fuera de la app:", style = MaterialTheme.typography.bodySmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            opciones.forEach { (ms, texto) ->
+                if (modelo.inactividadPinMs == ms) Button(onClick = {}) { Text(texto) } else OutlinedButton(onClick = { modelo.cambiarInactividadPin(ms) }) { Text(texto) }
+            }
+        }
     }
 }

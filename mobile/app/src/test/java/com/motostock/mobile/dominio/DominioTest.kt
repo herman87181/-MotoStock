@@ -114,4 +114,12 @@ class ReglasVentaTest {
         val cero = ReglasVenta.calcular(listOf(linea("a", 1, 100)), 100, emptyList(), true)
         assertEquals(0L, cero.total)
     }
+
+    @Test
+    fun desbordamientoSeConvierteEnVentaInvalida() {
+        val e = org.junit.Assert.assertThrows(ReglasVenta.VentaInvalida::class.java) {
+            ReglasVenta.calcular(listOf(ReglasVenta.Linea("p", Long.MAX_VALUE, 2, Long.MAX_VALUE)), 0, emptyList(), false)
+        }
+        assertEquals("IMPORTE_FUERA_DE_RANGO", e.codigo)
+    }
 }

@@ -94,6 +94,21 @@ class ContratoDtosTest {
     }
 
     @Test
+    fun contenidosDeCatalogoSonElContratoMasElIdDelRecurso() {
+        assertEquals(campos("ProductoPatch") + "id", nombres(ProductoEditar.serializer()))
+        assertEquals(campos("VersionEsperada") + "id", nombres(VersionRecurso.serializer()))
+        assertEquals(campos("CodigoAlta") + "producto_id", nombres(CodigoAsociar.serializer()))
+        assertEquals(campos("DevolucionAlta"), nombres(DevolucionAlta.serializer()))
+        assertEquals(campos("AnulacionAlta"), nombres(AnulacionAlta.serializer()))
+        assertEquals(campos("DetalleDevolucionEntrada"), nombres(DetalleDevolucionEntrada.serializer()))
+        assertEquals(campos("ReembolsoEntrada"), nombres(ReembolsoEntrada.serializer()))
+        assertEquals(campos("DevolucionRespuesta"), nombres(DevolucionRespuesta.serializer()))
+        assertEquals(campos("DetalleDevolucionRespuesta"), nombres(DetalleDevolucionRespuesta.serializer()))
+        assertEquals(campos("ReembolsoRespuesta"), nombres(ReembolsoRespuesta.serializer()))
+        assertEquals(campos("DevolucionesLista"), nombres(DevolucionesLista.serializer()))
+    }
+
+    @Test
     fun contenidosDeConteoSonPatchMasId() {
         assertEquals(campos("ConteoDetallePatch") + "id", nombres(ConteoEditar.serializer()))
         assertEquals(campos("ConteoConfirmar") + "id", nombres(ConteoConfirmar.serializer()))

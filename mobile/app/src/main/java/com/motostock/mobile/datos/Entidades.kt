@@ -122,7 +122,19 @@ object EstadoOperacion {
     const val SINCRONIZADA = "SINCRONIZADA"
     const val ERROR = "ERROR"
     const val CONFLICTO = "CONFLICTO"
+
+    /**
+     * El propietario declaró que la operación no ocurrió (ADR-0003 C). Sin efecto: se
+     * retiró su efecto pendiente, pero el registro se conserva y nunca se borra.
+     */
+    const val NO_OCURRIDA = "NO_OCURRIDA"
 }
+
+/** Código de error local de una operación creada en una época que ya no es la vigente. */
+const val ERROR_EPOCA_ANTERIOR = "EPOCA_ANTERIOR"
+
+/** Código informativo: la operación se volvió a sellar con la época vigente. */
+const val INFO_RESELLADA = "RESELLADA"
 
 /**
  * Sobre inmutable de la cola. `contenido` es el JSON canónico enviado tal cual en
