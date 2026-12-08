@@ -35,6 +35,7 @@ from app.modules.inventory.schemas import (
     RevertirAlta,
     SalidaAlta,
 )
+from app.modules.products.service import emitir_snapshots_producto
 
 TIPOS_REVERSIBLES = {
     "STOCK_INICIAL",
@@ -163,6 +164,7 @@ def _crear_operacion(
         version=1,
         contenido=resultado,
     )
+    emitir_snapshots_producto(contexto.sesion, op, (m[0] for m in movimientos))
     return resultado
 
 

@@ -112,3 +112,24 @@ def desktop(cliente: TestClient, propietario: Usuario) -> dict[str, Any]:
 @pytest.fixture
 def movil(cliente: TestClient, propietario: Usuario) -> dict[str, Any]:
     return iniciar_sesion(cliente, tipo="MOBILE", nombre="Móvil principal")
+
+
+@pytest.fixture
+def cliente_real() -> Iterator[TestClient]:
+    """Cliente sin dependencia sustituida: cada petición hace COMMIT real.
+
+    Necesario para concurrencia y para el bootstrap, que abre su propia transacción
+    REPEATABLE READ y no ve el savepoint de `cliente`. Recrea el esquema al terminar.
+    """
+    with Session(get_engine()) as sesion:
+        crear_usuario(sesion)
+        sesion.commit()
+    from app.main import app
+
+    app.dependency_overrides.clear()
+    try:
+        with TestClient(app) as cliente_prueba:
+            yield cliente_prueba
+    finally:
+        get_engine().dispose()
+        recrear_esquema()

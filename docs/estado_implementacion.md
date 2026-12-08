@@ -169,6 +169,35 @@ propietario.
    motor de sincronización.
 3. Matriz AC-01…AC-35 de `docs/10` sin recorrer.
 
+**Auditoría de fases 1–4 realizada el 2026-12-07:**
+`docs/auditorias/FASE_01_04_AUDITORIA.md`. Dictamen `REQUIERE_CORRECCIONES`:
+3 P0, 13 P1, 11 P2, 4 P3. Evidencia reproducible en `docs/auditorias/evidencia/`
+(19 sondeos contra PostgreSQL real, 19 pasados). Fases 1–4 **no aprobadas**; no
+avanzar a fase 5 hasta cerrar P0 y los P1 de sincronización. Correcciones
+pendientes de autorización del usuario (plan en §9 del informe).
+
+**Correcciones de los bloques 1–6 aplicadas el 2026-12-07** (autorizadas por el
+usuario; detalle en §11 del informe):
+
+- **Corregidos:** H-01, H-02, H-03 (todos los P0), H-04, H-05, H-06, H-08, H-09,
+  H-10, H-11, H-18 y H-24, más H-32, un defecto de drenaje encontrado al corregir.
+- **ADR redactadas como *Propuesta*:** ADR-0002 a ADR-0006, en `docs/decisiones/`.
+- **Verificación** (comando: `make backend-test-integration`, o `uv run pytest` con
+  `.env` cargado):
+  - Backend: **73 pasadas, 0 fallidas, 0 omitidas** (54 previas + 19 nuevas de
+    regresión).
+  - `ruff check app tests`, `ruff format --check app tests` y `mypy app tests`: sin
+    errores.
+  - OpenAPI exportado: idéntico.
+  - Sondeos de auditoría repetidos: los 11 de defectos corregidos ya no los
+    reproducen.
+- **Escritorio:** `make desktop-check` da 21 pasadas y 1 omitida (el e2e contra la
+  API real necesita `MOTOSTOCK_E2E_*`; no se ejecutó). No se tocó código Dart; el
+  escritorio solo usa anulación completa y `release` de PC, que no cambian.
+- **Abierto:** 0 P0, 6 P1 (H-07, H-12, H-13, H-14 dependen de aprobar las ADR;
+  H-15 en curso; H-16 por decidir alcance), 9 P2 y 4 P3. Fases 1–4 siguen **sin
+  aprobar**.
+
 ## Fase 6 — Escritorio Flutter (en curso)
 
 - **Estado:** `EN_CURSO` (no lista para auditoría final).

@@ -1,0 +1,30 @@
+[EVIDENCIA] reembolsos parciales: total_cobrado=2000; importes=[666, 667, 667]; total_reembolsado=2000
+[EVIDENCIA] anulación con 1 de 3 unidades: anulacion=422; estado=None; devolver_resto=201; codigo=None
+[EVIDENCIA] push mal formado: status=200; cuerpo={"resultados":[{"id":"<uuid>","estado":"CONFLICTO","resultado":null,"error":{"codigo":"PAYLOAD_INVALIDO","mensaje":"El contenido no cumple el esquema del tipo de operació; recibos=3
+[EVIDENCIA] conflicto y siguiente lote: primero=CONFLICTO; segundo=NO_PROCESADA
+[EVIDENCIA] release sin secuencia_final: status=422; etapa=None
+[EVIDENCIA] primer login móvil: control=MOBILE_ACTIVE
+[EVIDENCIA] pull tras venta de 2 uds (stock 5→3): entidades=['operacion_inventario', 'producto', 'venta']; menciona_stock_actual=True; menciona_stock_resultante=True
+[EVIDENCIA] xlsx nombre con =: valor==HYPERLINK("http://x","clic"); tipo_celda=s
+[EVIDENCIA] privilegios: rol=motostock_app; operaciones_sincronizacion=DELETE permitido; ventas=DELETE permitido; auditoria=InsufficientPrivilege; pagos=InsufficientPrivilege
+[EVIDENCIA] subtotal 1.999.999.999.998 céntimos: status=422
+[EVIDENCIA] bootstrap: ventas_en_bd=205; ventas_en_bootstrap=205; trae_detalles=True
+[EVIDENCIA] venta REST de PC con fecha -365 días: status=201; fecha=2025-12-08T01:20:38.949989Z
+[EVIDENCIA] logout PC: status=409; codigo=CONTROL_ACTIVO
+[EVIDENCIA] 25 logins fallidos: codigos=[401]
+[EVIDENCIA] mismo código dos veces: codigos=[201, 409]
+[EVIDENCIA] EAN-13 con checksum inválido y formato libre: status=201
+[EVIDENCIA] confirmar conteo tras una venta: status=409; codigo=VERSION_STOCK_OBSOLETA
+[EVIDENCIA] resolver venta con recibo de entrada: status=409; ventas_registradas=0
+FAILED tests/integration/test_sondeos_tmp.py::test_s01_devoluciones_parciales_reembolsan_mas_de_lo_cobrado
+FAILED tests/integration/test_sondeos_tmp.py::test_s02_anulacion_parcial_deja_venta_anulada_con_unidades_vendidas
+FAILED tests/integration/test_sondeos_tmp.py::test_s03_push_con_contenido_mal_formado_da_500
+FAILED tests/integration/test_sondeos_tmp.py::test_s04_tras_conflicto_el_servidor_procesa_la_siguiente_secuencia
+FAILED tests/integration/test_sondeos_tmp.py::test_s05_release_sin_secuencia_final_confia_en_el_cliente
+FAILED tests/integration/test_sondeos_tmp.py::test_s07_pull_tras_venta_no_trae_stock_del_producto
+FAILED tests/integration/test_sondeos_tmp.py::test_s08_excel_escribe_formulas_de_nombres_de_producto
+FAILED tests/integration/test_sondeos_tmp.py::test_s10_importe_fuera_de_rango_da_500
+FAILED tests/integration/test_sondeos_tmp.py::test_s11_bootstrap_trunca_ventas_a_200
+FAILED tests/integration/test_sondeos_tmp.py::test_s18_vincular_recibo_ajeno_oculta_una_venta_en_conflicto
+FAILED tests/integration/test_sondeos_tmp.py::test_s19_push_sin_autoridad_queda_como_conflicto_y_bloquea_logout
+11 failed, 8 passed in 39.47s

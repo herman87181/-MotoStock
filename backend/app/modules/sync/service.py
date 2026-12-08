@@ -7,6 +7,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from pydantic import ValidationError
 from sqlalchemy import String, cast, func, select, text
 from sqlalchemy.orm import Session
 
@@ -14,6 +15,7 @@ from app.core.db import get_session_factory
 from app.core.errors import ErrorMotoStock
 from app.core.operaciones import (
     Contexto,
+    ErrorAutoridad,
     OperacionComercial,
     bloquear_control,
     hash_operacion,
@@ -232,7 +234,9 @@ def _guardar_conflicto(
     sesion: Session,
     contexto: Contexto,
     datos: OperacionPush,
+    error: ErrorOperacion,
 ) -> None:
+    """Conserva la operación original con su causa; bloquea la cola hasta resolverla."""
     sesion.add(
         OperacionSincronizacion(
             id=datos.id,
@@ -243,11 +247,36 @@ def _guardar_conflicto(
             contenido=datos.contenido,
             hash_contenido=hash_operacion(datos.tipo, datos.contenido, datos.version_control),
             estado="CONFLICTO",
+            error_codigo=error.codigo,
+            error_detalle=_json_plano(error.detalles),
             creado_en_dispositivo=datos.fecha_dispositivo,
             procesado_en=_ahora(),
         )
     )
     sesion.commit()
+
+
+def _error_payload(exc: ValidationError) -> ErrorOperacion:
+    errores = exc.errors(include_url=False, include_input=False, include_context=False)
+    return ErrorOperacion(
+        codigo="PAYLOAD_INVALIDO",
+        mensaje="El contenido no cumple el esquema del tipo de operación.",
+        detalles={"errores": _json_plano(errores)},
+    )
+
+
+def _hay_conflicto_abierto(sesion: Session, dispositivo_id: uuid.UUID) -> bool:
+    return (
+        sesion.scalar(
+            select(OperacionSincronizacion.id)
+            .where(
+                OperacionSincronizacion.dispositivo_id == dispositivo_id,
+                OperacionSincronizacion.estado == "CONFLICTO",
+            )
+            .limit(1)
+        )
+        is not None
+    )
 
 
 def _guardar_rechazo(
@@ -322,6 +351,22 @@ def push(contexto: Contexto, operaciones: list[OperacionPush]) -> dict[str, Any]
             if estado != "PROCESADA":
                 detener = True
             continue
+        if _hay_conflicto_abierto(sesion, contexto.dispositivo.id):
+            # docs/07 paso 2: una operación en conflicto bloquea el avance de la cola.
+            resultados.append(
+                ResultadoOperacion(
+                    id=datos.id,
+                    estado="NO_PROCESADA",
+                    error=ErrorOperacion(
+                        codigo="CONFLICTO_PENDIENTE",
+                        mensaje="Resuelve el conflicto pendiente antes de continuar.",
+                        detalles={},
+                    ),
+                    cursor_final=control.ultimo_cursor,
+                ).model_dump()
+            )
+            detener = True
+            continue
         if datos.tipo not in TIPOS_PERMITIDOS:
             _guardar_rechazo(
                 sesion,
@@ -382,13 +427,30 @@ def push(contexto: Contexto, operaciones: list[OperacionPush]) -> dict[str, Any]
                     cursor_final=_cursor(sesion),
                 ).model_dump()
             )
-        except ErrorMotoStock as exc:
-            _guardar_conflicto(sesion, contexto, datos)
+        except ErrorAutoridad as exc:
+            # Fencing: sin recibo y sin consumir secuencia; la operación sigue en la
+            # cola del cliente para conciliación (ADR-0003).
+            resultados.append(
+                ResultadoOperacion(
+                    id=datos.id,
+                    estado="NO_PROCESADA",
+                    error=ErrorOperacion.model_validate(_error_dict(exc)),
+                    cursor_final=_cursor(sesion),
+                ).model_dump()
+            )
+            detener = True
+        except (ErrorMotoStock, ValidationError) as exc:
+            error = (
+                _error_payload(exc)
+                if isinstance(exc, ValidationError)
+                else ErrorOperacion.model_validate(_error_dict(exc))
+            )
+            _guardar_conflicto(sesion, contexto, datos, error)
             resultados.append(
                 ResultadoOperacion(
                     id=datos.id,
                     estado="CONFLICTO",
-                    error=ErrorOperacion.model_validate(_error_dict(exc)),
+                    error=error,
                     cursor_final=_cursor(sesion),
                 ).model_dump()
             )
@@ -502,20 +564,17 @@ def bootstrap(contexto: Contexto) -> dict[str, Any]:
                 select(Producto).order_by(Producto.nombre, Producto.id)
             ).all()
         ]
-        desde = _ahora() - timedelta(days=30)
-        ventas, _ = sales_service.listar_ventas(
-            sesion,
-            desde=desde,
-            hasta=None,
-            producto_id=None,
-            metodo=None,
-            estado=None,
-            limite=200,
-            cursor=None,
-        )
-        conteos, _ = inventory_service.listar_conteos(
-            sesion, estado="EN_CURSO", limite=200, cursor=None
-        )
+        # RN-62: los últimos 30 días completos (con detalles y pagos), sin truncar.
+        ventas = sales_service.ventas_desde(sesion, _ahora() - timedelta(days=30))
+        conteos: list[dict[str, Any]] = []
+        cursor_conteos: str | None = None
+        while True:
+            pagina, cursor_conteos = inventory_service.listar_conteos(
+                sesion, estado="EN_CURSO", limite=200, cursor=cursor_conteos
+            )
+            conteos.extend(pagina)
+            if cursor_conteos is None:
+                break
         return BootstrapRespuesta(
             cursor=control.ultimo_cursor,
             control={
@@ -666,6 +725,17 @@ def listar_conflictos(
     ).model_dump()
 
 
+def _contenido_canonico(contenido: dict[str, Any]) -> str:
+    return json.dumps(contenido, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+
+
+def _misma_operacion(original: OperacionSincronizacion, recibo: OperacionSincronizacion) -> bool:
+    """Mismo tipo y mismo contenido comercial (la época puede diferir)."""
+    return original.tipo_operacion == recibo.tipo_operacion and _contenido_canonico(
+        original.contenido
+    ) == _contenido_canonico(recibo.contenido)
+
+
 def resolver_conflicto(
     contexto: Contexto,
     conflicto_id: uuid.UUID,
@@ -709,11 +779,24 @@ def resolver_conflicto(
         ) from exc
     if (
         recibo is None
+        or recibo.id == original.id
         or recibo.dispositivo_id != contexto.dispositivo.id
         or recibo.estado != "PROCESADA"
     ):
         raise ErrorMotoStock(
             "RECIBO_INVALIDO", "El recibo a vincular no es válido.", status_code=409
+        )
+    if not _misma_operacion(original, recibo):
+        # Vincular solo materializa una operación que ya existe; nunca sustituye una
+        # venta física por otra operación (docs/07 § Resolución manual, ADR-0002).
+        raise ErrorMotoStock(
+            "RECIBO_NO_EQUIVALENTE",
+            "El recibo no corresponde a la misma operación del conflicto.",
+            status_code=409,
+            detalles={
+                "tipo_conflicto": original.tipo_operacion,
+                "tipo_recibo": recibo.tipo_operacion,
+            },
         )
     original.estado = "PROCESADA"
     original.resultado = recibo.resultado
@@ -725,6 +808,10 @@ def resolver_conflicto(
         accion="RESOLVER_CONFLICTO",
         entidad="operacion_sincronizacion",
         entidad_id=str(original.id),
+        valor_anterior={
+            "estado": "CONFLICTO",
+            "error_codigo": original.error_codigo,
+        },
         valor_nuevo={
             "recibo_id": str(recibo.id),
             "accion": accion,

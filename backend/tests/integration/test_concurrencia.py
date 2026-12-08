@@ -10,7 +10,7 @@ from __future__ import annotations
 import threading
 import uuid
 from collections import Counter
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from typing import Any
@@ -20,37 +20,17 @@ import pytest
 from app.core.db import get_engine
 from fastapi.testclient import TestClient
 from sqlalchemy import text
-from sqlalchemy.orm import Session
 
 from tests.integration.apoyo import (
     PASSWORD,
     cabeceras,
     crear_categoria,
     crear_producto,
-    crear_usuario,
     iniciar_sesion,
 )
-from tests.integration.conftest import recrear_esquema
 
 API = "/api/v1"
 pytestmark = pytest.mark.integration
-
-
-@pytest.fixture
-def cliente_real() -> Iterator[TestClient]:
-    """Cliente sin dependencia sustituida y con propietario confirmado en BD."""
-    with Session(get_engine()) as sesion:
-        crear_usuario(sesion)
-        sesion.commit()
-    from app.main import app
-
-    app.dependency_overrides.clear()
-    try:
-        with TestClient(app) as cliente:
-            yield cliente
-    finally:
-        get_engine().dispose()
-        recrear_esquema()
 
 
 def en_paralelo(tareas: list[Callable[[], httpx2.Response]]) -> list[httpx2.Response]:
@@ -440,6 +420,7 @@ def test_transferencia_completa_persiste_entre_peticiones(cliente_real: TestClie
         json={
             "transferencia_id": vuelta,
             "version_control": estado()["version_control"],
+            "secuencia_final": 0,
             "sin_pendientes": True,
         },
         headers=cabeceras(movil),
@@ -460,3 +441,35 @@ def test_transferencia_completa_persiste_entre_peticiones(cliente_real: TestClie
     final = estado()
     assert final["estado"] == "DESKTOP_ACTIVE"
     assert final["dispositivo_autorizado_id"] == pc["dispositivo"]["id"]
+
+
+def test_devoluciones_simultaneas_de_una_linea_no_reembolsan_de_mas(
+    cliente_real: TestClient,
+) -> None:
+    """H-01 bajo concurrencia: el importe acumulado se calcula con la venta bloqueada."""
+    pc, producto = preparar_pc(cliente_real, stock=5, precio=1000)
+    cuerpo = cuerpo_venta(producto, cantidad=3)
+    cuerpo["descuento_centimos"] = 1000
+    cuerpo["pagos"] = [{"metodo": "YAPE", "importe_centimos": 2000}]
+    venta = cliente_real.post(f"{API}/ventas", json=cuerpo, headers=cabeceras(pc))
+    assert venta.status_code == 201, venta.text
+    detalle_id = venta.json()["detalles"][0]["id"]
+
+    def devolver() -> httpx2.Response:
+        return cliente_real.post(
+            f"{API}/ventas/{venta.json()['id']}/devoluciones",
+            json={
+                "id": str(uuid.uuid4()),
+                "motivo": "Simultánea",
+                "detalles": [{"detalle_venta_id": detalle_id, "cantidad": 1}],
+                # Ambos clientes calcularon el importe de la primera unidad.
+                "reembolsos": [{"metodo": "YAPE", "importe_centimos": 666}],
+            },
+            headers=cabeceras(pc),
+        )
+
+    respuestas = en_paralelo([devolver, devolver])
+    assert sorted(r.status_code for r in respuestas) == [201, 409], [r.text for r in respuestas]
+    rechazo = next(r for r in respuestas if r.status_code == 409)
+    assert rechazo.json()["error"]["codigo"] == "REEMBOLSO_NO_COINCIDE"
+    assert escalar("SELECT sum(importe) * 100 FROM motostock.reembolsos") == 666

@@ -1,0 +1,20 @@
+[EVIDENCIA] reembolsos parciales: total_cobrado=2000; importes=[667, 667, 667]; total_reembolsado=2001
+[EVIDENCIA] anulación con 1 de 3 unidades: anulacion=200; estado=ANULADA; devolver_resto=409; codigo=VENTA_ANULADA
+[EVIDENCIA] push mal formado: status=500; cuerpo={"error":{"codigo":"ERROR_INTERNO","mensaje":"Ocurrió un error interno.","detalles":{},"request_id":"<uuid>"}}; recibos=2
+[EVIDENCIA] conflicto y siguiente lote: primero=CONFLICTO; segundo=PROCESADA
+[EVIDENCIA] release sin secuencia_final: status=200; etapa={'transferencia_id': '<uuid>', 'origen_id': '<uuid>', 'destino_id': '<uuid>', 'etapa': 'ORIGEN_LIBERADO', 'cursor_requerido': 3, 'secuencia_liberada': None}
+[EVIDENCIA] primer login móvil: control=MOBILE_ACTIVE
+[EVIDENCIA] pull tras venta de 2 uds (stock 5→3): entidades=['venta']; menciona_stock_actual=False; menciona_stock_resultante=False
+[EVIDENCIA] xlsx nombre con =: valor==HYPERLINK("http://x","clic"); tipo_celda=f
+[EVIDENCIA] privilegios: rol=motostock_app; operaciones_sincronizacion=DELETE permitido; ventas=DELETE permitido; auditoria=InsufficientPrivilege; pagos=InsufficientPrivilege
+[EVIDENCIA] subtotal 1.999.999.999.998 céntimos: status=500
+[EVIDENCIA] bootstrap: ventas_en_bd=205; ventas_en_bootstrap=200; trae_detalles=False
+[EVIDENCIA] venta REST de PC con fecha -365 días: status=201; fecha=2025-12-08T00:13:33.501382Z
+[EVIDENCIA] logout PC: status=409; codigo=CONTROL_ACTIVO
+[EVIDENCIA] 25 logins fallidos: codigos=[401]
+[EVIDENCIA] mismo código dos veces: codigos=[201, 409]
+[EVIDENCIA] EAN-13 con checksum inválido y formato libre: status=201
+[EVIDENCIA] confirmar conteo tras una venta: status=409; codigo=VERSION_STOCK_OBSOLETA
+[EVIDENCIA] resolver venta con recibo de entrada: status=200; ventas_registradas=0
+[EVIDENCIA] push de móvil sin autoridad: estado=CONFLICTO; codigo=SIN_AUTORIDAD; logout=409; logout_codigo=PENDIENTES_SINCRONIZACION
+19 passed, 2 warnings in 39.23s

@@ -26,6 +26,17 @@ from app.models.sync import CambioSincronizacion, OperacionSincronizacion
 _bearer = HTTPBearer(auto_error=False)
 
 
+class ErrorAutoridad(ErrorMotoStock):
+    """Rechazo de fencing: autoridad, época o etapa no válidas.
+
+    No es un conflicto comercial: en push no consume secuencia ni guarda recibo, y la
+    operación sigue en la cola del cliente para conciliación (ADR-0003).
+    """
+
+    def __init__(self, codigo: str, mensaje: str, *, detalles: dict[str, Any] | None = None):
+        super().__init__(codigo, mensaje, status_code=409, detalles=detalles)
+
+
 @dataclass(frozen=True)
 class Contexto:
     sesion: Session
@@ -121,7 +132,19 @@ def bloquear_control(sesion: Session) -> ControlOperativo:
     return control
 
 
-def validar_autoridad(control: ControlOperativo, contexto: Contexto, version: int) -> None:
+def epoca_origen_drenaje(control: ControlOperativo) -> int:
+    """Época del móvil origen durante DRENANDO_MOVIL.
+
+    `solicitar_transferencia` incrementa `version_control` exactamente en 1 al pasar a
+    TRANSFERRING; las operaciones que el móvil registró offline antes de congelarse
+    llevan la época anterior y son las únicas que se drenan.
+    """
+    return control.version_control - 1
+
+
+def validar_autoridad(
+    control: ControlOperativo, contexto: Contexto, version: int, *, es_push: bool = False
+) -> None:
     dispositivo = contexto.dispositivo
     if control.estado == "UNASSIGNED":
         control.dispositivo_autorizado_id = dispositivo.id
@@ -129,39 +152,38 @@ def validar_autoridad(control: ControlOperativo, contexto: Contexto, version: in
         control.version_control += 1
         return
     if control.estado == "TRANSFERRING":
+        # Durante el drenaje solo se acepta el replay ordenado (push) del móvil origen
+        # con la época en que registró sus operaciones; nunca escrituras REST nuevas.
         drenando = (
-            control.origen_id == dispositivo.id
+            es_push
+            and control.origen_id == dispositivo.id
             and control.etapa == "DRENANDO_MOVIL"
-            and control.version_control == version
+            and version == epoca_origen_drenaje(control)
         )
         if drenando:
             return
-        raise ErrorMotoStock(
+        raise ErrorAutoridad(
             "TRANSFERENCIA_EN_CURSO",
             "Hay una transferencia de control en curso.",
-            status_code=409,
             detalles={"transferencia_id": str(control.transferencia_id)},
         )
     if control.version_control != version:
-        raise ErrorMotoStock(
+        raise ErrorAutoridad(
             "CONTROL_VERSION_OBSOLETA",
             "La versión de control no es la vigente.",
-            status_code=409,
             detalles={"version_control": control.version_control},
         )
     if control.dispositivo_autorizado_id != dispositivo.id:
-        raise ErrorMotoStock(
+        raise ErrorAutoridad(
             "SIN_AUTORIDAD",
             "Este dispositivo no tiene autoridad comercial.",
-            status_code=409,
             detalles={"version_control": control.version_control},
         )
     esperado = "MOBILE_ACTIVE" if dispositivo.tipo == "MOBILE" else "DESKTOP_ACTIVE"
     if control.estado != esperado:
-        raise ErrorMotoStock(
+        raise ErrorAutoridad(
             "SIN_AUTORIDAD",
             "El estado de control no corresponde al dispositivo.",
-            status_code=409,
         )
 
 
@@ -263,7 +285,12 @@ class OperacionComercial:
                 )
             self.repetida = recibo.resultado
             return self
-        validar_autoridad(self.control, self.contexto, self.version_control)
+        validar_autoridad(
+            self.control,
+            self.contexto,
+            self.version_control,
+            es_push=self.secuencia_local is not None,
+        )
         return self
 
     def registrar_exito(self, resultado: dict[str, Any]) -> None:
@@ -274,7 +301,13 @@ class OperacionComercial:
                 dispositivo_id=self.contexto.dispositivo.id,
                 tipo_operacion=self.tipo,
                 secuencia_local=self.secuencia_local,
-                version_control=self.control.version_control,
+                # En push, la época de la operación (puede ser la del móvil que drena);
+                # las secuencias se cuentan por (dispositivo, época).
+                version_control=(
+                    self.version_control
+                    if self.secuencia_local is not None
+                    else self.control.version_control
+                ),
                 contenido=self.contenido,
                 hash_contenido=self.hash,
                 estado="PROCESADA",

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Iterable
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
@@ -95,6 +96,31 @@ def serializar_producto(sesion: Session, producto: Producto) -> dict[str, Any]:
         "actualizado_en": producto.actualizado_en,
         "codigos": [_serializar_codigo(c) for c in codigos],
     }
+
+
+def emitir_snapshots_producto(
+    sesion: Session, op: OperacionComercial, producto_ids: Iterable[uuid.UUID]
+) -> None:
+    """Añade al grupo de la operación el estado resultante de cada producto afectado.
+
+    docs/07: cada grupo incluye los cambios de producto/stock pertinentes, para que el
+    móvil actualice su base sincronizada sin bootstrap. Orden por UUID, determinista.
+    """
+    for producto_id in sorted(set(producto_ids), key=str):
+        producto = sesion.get(Producto, producto_id)
+        if producto is None:
+            continue
+        registrar_cambio(
+            sesion,
+            op.control_actual,
+            operacion_id=op.clave,
+            grupo_id=op.grupo_id,
+            entidad="producto",
+            entidad_id=str(producto.id),
+            tipo_cambio="UPSERT",
+            version=producto.version,
+            contenido=serializar_producto(sesion, producto),
+        )
 
 
 def _obtener_categoria(sesion: Session, categoria_id: uuid.UUID) -> Categoria:

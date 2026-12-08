@@ -7,11 +7,16 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import ErrorMotoStock
-from app.core.operaciones import Contexto, bloquear_control, registrar_auditoria
+from app.core.operaciones import (
+    Contexto,
+    bloquear_control,
+    epoca_origen_drenaje,
+    registrar_auditoria,
+)
 from app.core.security import hash_token
 from app.models.auth import Dispositivo, Sesion
 from app.models.control import (
@@ -323,6 +328,58 @@ def solicitar_transferencia(contexto: Contexto, datos: ControlRequest) -> dict[s
     return respuesta
 
 
+def _verificar_drenaje_completo(
+    sesion: Session,
+    control: ControlOperativo,
+    dispositivo_id: uuid.UUID,
+    secuencia_final: int | None,
+) -> None:
+    """docs/07 Móvil→PC paso 3: todas las secuencias 1..final de la época con recibo.
+
+    No basta `sin_pendientes` del cliente (docs/05). Se cuentan solo recibos PROCESADA
+    (incluye conflictos ya resueltos) de la época que el móvil drena.
+    """
+    if secuencia_final is None:
+        raise ErrorMotoStock(
+            "SECUENCIA_FINAL_REQUERIDA",
+            "El móvil debe declarar la secuencia final de su época.",
+            status_code=422,
+        )
+    epoca = epoca_origen_drenaje(control)
+    filtro = (
+        OperacionSincronizacion.dispositivo_id == dispositivo_id,
+        OperacionSincronizacion.version_control == epoca,
+        OperacionSincronizacion.secuencia_local.is_not(None),
+    )
+    maxima = int(
+        sesion.scalar(select(func.max(OperacionSincronizacion.secuencia_local)).where(*filtro)) or 0
+    )
+    procesadas = int(
+        sesion.scalar(
+            select(func.count())
+            .select_from(OperacionSincronizacion)
+            .where(
+                *filtro,
+                OperacionSincronizacion.estado == "PROCESADA",
+                OperacionSincronizacion.secuencia_local <= secuencia_final,
+            )
+        )
+        or 0
+    )
+    if procesadas != secuencia_final or maxima != secuencia_final:
+        raise ErrorMotoStock(
+            "SECUENCIA_INCOMPLETA",
+            "Los recibos del servidor no cubren la secuencia final declarada.",
+            status_code=409,
+            detalles={
+                "epoca": epoca,
+                "secuencia_declarada": secuencia_final,
+                "secuencia_maxima_servidor": maxima,
+                "procesadas": procesadas,
+            },
+        )
+
+
 def liberar_transferencia(contexto: Contexto, datos: ControlRelease) -> dict[str, Any]:
     sesion = contexto.sesion
     control = bloquear_control(sesion)
@@ -363,23 +420,8 @@ def liberar_transferencia(contexto: Contexto, datos: ControlRelease) -> dict[str
             "Hay conflictos sin resolver; no se puede liberar.",
             status_code=409,
         )
-    if datos.secuencia_final is not None:
-        maximo = sesion.scalar(
-            select(OperacionSincronizacion.secuencia_local)
-            .where(
-                OperacionSincronizacion.dispositivo_id == contexto.dispositivo.id,
-                OperacionSincronizacion.secuencia_local.is_not(None),
-            )
-            .order_by(OperacionSincronizacion.secuencia_local.desc())
-            .limit(1)
-        )
-        if maximo is not None and datos.secuencia_final > maximo:
-            raise ErrorMotoStock(
-                "SECUENCIA_INCOMPLETA",
-                "Faltan recibos de la secuencia final declarada.",
-                status_code=409,
-                detalles={"secuencia_maxima": maximo},
-            )
+    if contexto.dispositivo.tipo == "MOBILE":
+        _verificar_drenaje_completo(sesion, control, contexto.dispositivo.id, datos.secuencia_final)
     control.etapa = "ORIGEN_LIBERADO"
     control.secuencia_liberada = datos.secuencia_final
     registrar_auditoria(

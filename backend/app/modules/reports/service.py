@@ -10,6 +10,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from openpyxl import Workbook
+from openpyxl.cell.cell import Cell
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
@@ -131,21 +132,38 @@ def inventario_xlsx(
                 producto.marca or "",
                 producto.numero_parte or "",
                 categoria,
-                float(producto.precio_venta),
+                Decimal(producto.precio_venta),
                 producto.stock_actual,
                 producto.stock_minimo if producto.stock_minimo is not None else "",
                 "Sí" if producto.activo else "No",
             ]
         )
-    for fila in hoja.iter_rows(min_row=2, min_col=6, max_col=6):
+    for fila in hoja.iter_rows(min_row=2):
         for celda in fila:
-            celda.number_format = "#,##0.00"
+            _texto_seguro(celda)
+        fila[5].number_format = "#,##0.00"
     hoja.freeze_panes = "A2"
     for columna, ancho in {"A": 22, "B": 40, "C": 18, "D": 18, "E": 24}.items():
         hoja.column_dimensions[columna].width = ancho
     salida = BytesIO()
     libro.save(salida)
     return salida.getvalue()
+
+
+_INICIO_FORMULA = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _texto_seguro(celda: Cell) -> None:
+    """Fuerza texto literal: openpyxl convierte en fórmula todo str que empieza por '='.
+
+    docs/09: sanitizar valores de texto para evitar fórmulas inyectadas. Además se marca
+    quotePrefix en los prefijos peligrosos para que Excel no lo reinterprete al editar.
+    """
+    if not isinstance(celda.value, str):
+        return
+    celda.data_type = "s"
+    if celda.value.startswith(_INICIO_FORMULA):
+        celda.quotePrefix = True
 
 
 def validar_fecha(fecha_texto: str) -> date:

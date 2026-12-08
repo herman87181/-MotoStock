@@ -30,6 +30,8 @@ from app.models.sales import (
     Reembolso,
     Venta,
 )
+from app.modules.inventory.service import serializar_operacion
+from app.modules.products.service import emitir_snapshots_producto
 from app.modules.sales.schemas import (
     AnulacionAlta,
     DevolucionAlta,
@@ -37,6 +39,8 @@ from app.modules.sales.schemas import (
 )
 
 CENTIMOS = Decimal(100)
+# Tope de NUMERIC(12,2) y del contrato (docs/05): 0..999999999999 céntimos.
+CENTIMOS_MAX = 999_999_999_999
 
 
 def _ahora() -> datetime:
@@ -75,6 +79,16 @@ def repartir_descuento(subtotales: list[int], descuento: int) -> list[int]:
     for indice in orden[:restante]:
         asignados[indice] += 1
     return asignados
+
+
+def _validar_rango(importe: int, campo: str) -> None:
+    if importe > CENTIMOS_MAX:
+        raise ErrorMotoStock(
+            "IMPORTE_FUERA_DE_RANGO",
+            "El importe supera el máximo permitido.",
+            status_code=422,
+            detalles={"campo": campo, "maximo_centimos": CENTIMOS_MAX},
+        )
 
 
 def _obtener_venta_bloqueada(sesion: Session, venta_id: uuid.UUID) -> Venta:
@@ -163,15 +177,54 @@ def _serializar_pago(pago: Pago) -> dict[str, Any]:
     }
 
 
+def _emitir_operacion_inventario(
+    sesion: Session, op: OperacionComercial, operacion: OperacionInventario
+) -> None:
+    """Operación de inventario y stock resultante en el mismo grupo que la venta."""
+    contenido = serializar_operacion(sesion, operacion)
+    registrar_cambio(
+        sesion,
+        op.control_actual,
+        operacion_id=op.clave,
+        grupo_id=op.grupo_id,
+        entidad="operacion_inventario",
+        entidad_id=str(operacion.id),
+        tipo_cambio="UPSERT",
+        version=1,
+        contenido=contenido,
+    )
+    emitir_snapshots_producto(
+        sesion, op, (uuid.UUID(str(m["producto_id"])) for m in contenido["movimientos"])
+    )
+
+
 def serializar_venta(sesion: Session, venta: Venta) -> dict[str, Any]:
-    detalles = sesion.scalars(
-        select(DetalleVenta)
-        .where(DetalleVenta.venta_id == venta.id)
-        .order_by(DetalleVenta.nombre_producto, DetalleVenta.id)
-    ).all()
-    pagos = sesion.scalars(
-        select(Pago).where(Pago.venta_id == venta.id).order_by(Pago.metodo)
-    ).all()
+    return serializar_ventas(sesion, [venta])[0]
+
+
+def serializar_ventas(sesion: Session, ventas: list[Venta]) -> list[dict[str, Any]]:
+    """Serializa varias ventas completas con dos consultas, no 2 por venta."""
+    ids = [venta.id for venta in ventas]
+    detalles_por_venta: dict[uuid.UUID, list[DetalleVenta]] = {i: [] for i in ids}
+    pagos_por_venta: dict[uuid.UUID, list[Pago]] = {i: [] for i in ids}
+    if ids:
+        for detalle in sesion.scalars(
+            select(DetalleVenta)
+            .where(DetalleVenta.venta_id.in_(ids))
+            .order_by(DetalleVenta.nombre_producto, DetalleVenta.id)
+        ).all():
+            detalles_por_venta[detalle.venta_id].append(detalle)
+        for pago in sesion.scalars(
+            select(Pago).where(Pago.venta_id.in_(ids)).order_by(Pago.metodo)
+        ).all():
+            pagos_por_venta[pago.venta_id].append(pago)
+    return [
+        _venta_a_dict(venta, detalles_por_venta[venta.id], pagos_por_venta[venta.id])
+        for venta in ventas
+    ]
+
+
+def _venta_a_dict(venta: Venta, detalles: list[DetalleVenta], pagos: list[Pago]) -> dict[str, Any]:
     return {
         "id": venta.id,
         "codigo_venta": venta.codigo_venta,
@@ -291,9 +344,12 @@ def registrar_venta(
                 },
             )
         productos[producto.id] = producto
-        subtotales.append(linea.cantidad * linea.precio_unitario_centimos)
+        subtotal_linea = linea.cantidad * linea.precio_unitario_centimos
+        _validar_rango(subtotal_linea, "subtotal_linea")
+        subtotales.append(subtotal_linea)
 
     subtotal = sum(subtotales)
+    _validar_rango(subtotal, "subtotal")
     if datos.descuento_centimos > subtotal:
         raise ErrorMotoStock(
             "DESCUENTO_INVALIDO", "El descuento supera el subtotal.", status_code=409
@@ -393,6 +449,7 @@ def registrar_venta(
         valor_nuevo=resultado,
         operacion_id=op.clave,
     )
+    _emitir_operacion_inventario(sesion, op, operacion)
     registrar_cambio(
         sesion,
         op.control_actual,
@@ -405,6 +462,16 @@ def registrar_venta(
         contenido=resultado,
     )
     return resultado
+
+
+def ventas_desde(sesion: Session, desde: datetime) -> list[dict[str, Any]]:
+    """Todas las ventas con fecha >= desde, completas, en orden estable (bootstrap)."""
+    ventas = list(
+        sesion.scalars(
+            select(Venta).where(Venta.fecha >= desde).order_by(Venta.fecha, Venta.id)
+        ).all()
+    )
+    return serializar_ventas(sesion, ventas)
 
 
 def listar_ventas(
@@ -480,17 +547,31 @@ def obtener_venta(sesion: Session, venta_id: uuid.UUID) -> dict[str, Any]:
     return serializar_venta(sesion, venta)
 
 
-def _devuelto_por_detalle(sesion: Session, venta_id: uuid.UUID) -> dict[uuid.UUID, int]:
+def _devuelto_por_detalle(sesion: Session, venta_id: uuid.UUID) -> dict[uuid.UUID, tuple[int, int]]:
+    """Cantidad e importe (céntimos) ya devueltos de cada línea de la venta."""
     filas = sesion.execute(
         select(
             DetalleDevolucion.detalle_venta_id,
             func.sum(DetalleDevolucion.cantidad),
+            func.sum(DetalleDevolucion.importe),
         )
         .join(Devolucion, Devolucion.id == DetalleDevolucion.devolucion_id)
         .where(Devolucion.venta_id == venta_id)
         .group_by(DetalleDevolucion.detalle_venta_id)
     ).all()
-    return {fila[0]: int(fila[1]) for fila in filas}
+    return {fila[0]: (int(fila[1]), a_centimos(Decimal(fila[2]))) for fila in filas}
+
+
+def importe_devolucion(
+    total_linea: int, cantidad_vendida: int, devueltas_antes: int, importe_antes: int, cantidad: int
+) -> int:
+    """Importe acumulado determinista de docs/04.
+
+    floor(total_linea × acumuladas / cantidad_vendida) − importe ya devuelto. Al devolver
+    todas las unidades la suma es exactamente total_linea y ningún prefijo la supera.
+    """
+    acumuladas = devueltas_antes + cantidad
+    return total_linea * acumuladas // cantidad_vendida - importe_antes
 
 
 def _estado_tras_devolucion(sesion: Session, venta: Venta, devueltos: dict[uuid.UUID, int]) -> str:
@@ -530,6 +611,31 @@ def _validar_reembolsos(importe_total: int, reembolsos: list[Any]) -> None:
         )
 
 
+def _validar_cubre_pendiente(
+    detalles_venta: dict[uuid.UUID, DetalleVenta],
+    devueltos: dict[uuid.UUID, int],
+    lineas: list[tuple[DetalleVenta, int, bool, int]],
+) -> None:
+    """La anulación aplica a todas las cantidades pendientes (docs/05)."""
+    declarado = {detalle.id: cantidad for detalle, cantidad, _, _ in lineas}
+    faltantes = [
+        {
+            "detalle_venta_id": str(detalle.id),
+            "pendiente": detalle.cantidad - devueltos.get(detalle.id, 0),
+            "declarado": declarado.get(detalle.id, 0),
+        }
+        for detalle in detalles_venta.values()
+        if detalle.cantidad - devueltos.get(detalle.id, 0) != declarado.get(detalle.id, 0)
+    ]
+    if faltantes:
+        raise ErrorMotoStock(
+            "ANULACION_INCOMPLETA",
+            "La anulación debe incluir todas las unidades pendientes de la venta.",
+            status_code=422,
+            detalles={"lineas": faltantes},
+        )
+
+
 def _registrar_devolucion(
     contexto: Contexto,
     op: OperacionComercial,
@@ -542,6 +648,7 @@ def _registrar_devolucion(
     reembolsos_entrada: list[Any],
     fecha: datetime | None,
     permitir_anulacion: bool,
+    exigir_todo_pendiente: bool = False,
 ) -> dict[str, Any]:
     sesion = contexto.sesion
     if venta.estado == "ANULADA":
@@ -550,7 +657,8 @@ def _registrar_devolucion(
         d.id: d
         for d in sesion.scalars(select(DetalleVenta).where(DetalleVenta.venta_id == venta.id)).all()
     }
-    devueltos = _devuelto_por_detalle(sesion, venta.id)
+    previos = _devuelto_por_detalle(sesion, venta.id)
+    devueltos = {detalle_id: cantidad for detalle_id, (cantidad, _) in previos.items()}
     vistos: set[uuid.UUID] = set()
     lineas: list[tuple[DetalleVenta, int, bool, int]] = []
     importe_total = 0
@@ -578,10 +686,9 @@ def _registrar_devolucion(
                 detalles={"detalle_venta_id": str(detalle.id), "pendiente": pendiente},
             )
         total_linea = a_centimos(detalle.subtotal) - a_centimos(detalle.descuento_asignado)
-        importe = int(
-            (
-                Decimal(entrada.cantidad) * Decimal(total_linea) / Decimal(detalle.cantidad)
-            ).to_integral_value(rounding=ROUND_HALF_UP)
+        devueltas_antes, importe_antes = previos.get(detalle.id, (0, 0))
+        importe = importe_devolucion(
+            total_linea, detalle.cantidad, devueltas_antes, importe_antes, entrada.cantidad
         )
         lineas.append((detalle, entrada.cantidad, entrada.reingresa_stock, importe))
         importe_total += importe
@@ -591,9 +698,12 @@ def _registrar_devolucion(
             "Ya hay devoluciones parciales; completa como devolución.",
             status_code=409,
         )
+    if exigir_todo_pendiente:
+        _validar_cubre_pendiente(detalles_venta, devueltos, lineas)
     _validar_reembolsos(importe_total, reembolsos_entrada)
 
     operacion_id: uuid.UUID | None = None
+    operacion_reingreso: OperacionInventario | None = None
     movimientos: list[tuple[DetalleVenta, int]] = [
         (detalle, cantidad) for detalle, cantidad, reingresa, _ in lineas if reingresa
     ]
@@ -623,6 +733,7 @@ def _registrar_devolucion(
                 )
             )
         operacion_id = operacion.id
+        operacion_reingreso = operacion
 
     devolucion = Devolucion(
         id=devolucion_id,
@@ -675,6 +786,9 @@ def _registrar_devolucion(
         valor_nuevo=resultado,
         operacion_id=op.clave,
     )
+    if operacion_reingreso is not None:
+        sesion.flush()
+        _emitir_operacion_inventario(sesion, op, operacion_reingreso)
     registrar_cambio(
         sesion,
         op.control_actual,
@@ -738,6 +852,7 @@ def anular_venta(
         reembolsos_entrada=datos.reembolsos,
         fecha=datos.fecha,
         permitir_anulacion=not previas,
+        exigir_todo_pendiente=True,
     )
     if tipo == "ANULACION":
         venta.estado = "ANULADA"

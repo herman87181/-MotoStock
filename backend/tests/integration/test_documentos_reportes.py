@@ -162,3 +162,49 @@ def test_exportacion_inventario_xlsx(cliente: TestClient, desktop: dict[str, Any
         == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
     )
     assert respuesta.content.startswith(b"PK")
+
+
+PELIGROSOS = [
+    '=HYPERLINK("http://ejemplo.invalido","clic")',
+    "+1+1",
+    "-2+3",
+    "@SUMA(A1)",
+    "\t=1+1",
+]
+
+
+def test_excel_no_escribe_formulas_desde_texto(
+    cliente: TestClient, desktop: dict[str, Any]
+) -> None:
+    """Regresión H-09: un nombre que empezaba por '=' se exportaba como fórmula."""
+    from decimal import Decimal
+    from io import BytesIO
+
+    from openpyxl import load_workbook
+
+    categoria = crear_categoria(cliente, desktop, "=CMD()")
+    for indice, nombre in enumerate(PELIGROSOS):
+        crear_producto(
+            cliente,
+            desktop,
+            categoria_id=categoria["id"],
+            nombre=nombre,
+            precio=1050 + indice,
+            stock=indice,
+        )
+    respuesta = cliente.get(f"{API}/reportes/inventario.xlsx", headers=cabeceras(desktop))
+    assert respuesta.status_code == 200, respuesta.text
+
+    hoja = load_workbook(BytesIO(respuesta.content)).active
+    filas = list(hoja.iter_rows(min_row=2))
+    assert len(filas) == len(PELIGROSOS)
+    for fila in filas:
+        for celda in fila:
+            assert celda.data_type != "f", (celda.coordinate, celda.value)
+    nombres = {fila[1].value for fila in filas}
+    # El catálogo recorta espacios: "\t=1+1" se guarda como "=1+1", igual de peligroso.
+    assert nombres == {nombre.strip() for nombre in PELIGROSOS}
+    assert {fila[4].value for fila in filas} == {"=CMD()"}
+    precios = sorted(Decimal(str(fila[5].value)) for fila in filas)
+    assert precios[0] == Decimal("10.50")
+    assert all(fila[5].data_type == "n" for fila in filas)

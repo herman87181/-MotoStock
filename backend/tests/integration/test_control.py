@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import UTC, datetime
 from typing import Any
 
 import pytest
@@ -97,6 +98,7 @@ def test_transferencia_completa_ida_y_vuelta(cliente: TestClient, desktop: dict[
         json={
             "transferencia_id": transferencia_regreso,
             "version_control": version_regreso,
+            "secuencia_final": 0,
             "sin_pendientes": True,
         },
         headers={"Authorization": f"Bearer {movil['access_token']}"},
@@ -145,3 +147,150 @@ def test_no_se_puede_liberar_con_pendientes(cliente: TestClient, desktop: dict[s
     )
     assert respuesta.status_code == 409
     assert respuesta.json()["error"]["codigo"] == "PENDIENTES_LOCALES"
+
+
+def _auth(sesion: dict[str, Any]) -> dict[str, str]:
+    return {"Authorization": f"Bearer {sesion['access_token']}"}
+
+
+def _push_categoria(
+    cliente: TestClient, movil: dict[str, Any], *, secuencia: int, version: int
+) -> dict[str, Any]:
+    respuesta = cliente.post(
+        f"{API}/sync/push",
+        json={
+            "operaciones": [
+                {
+                    "id": str(uuid.uuid4()),
+                    "tipo": "CREAR_CATEGORIA",
+                    "secuencia_local": secuencia,
+                    "version_control": version,
+                    "fecha_dispositivo": datetime.now(UTC).isoformat(),
+                    "contenido": {"id": str(uuid.uuid4()), "nombre": f"Offline {secuencia}"},
+                }
+            ]
+        },
+        headers=_auth(movil),
+    )
+    assert respuesta.status_code == 200, respuesta.text
+    return dict(respuesta.json()["resultados"][0])
+
+
+def _release(
+    cliente: TestClient,
+    movil: dict[str, Any],
+    transferencia: dict[str, Any],
+    secuencia_final: int | None,
+) -> Any:
+    cuerpo: dict[str, Any] = {
+        "transferencia_id": transferencia["transferencia"]["transferencia_id"],
+        "version_control": transferencia["version_control"],
+        "sin_pendientes": True,
+    }
+    if secuencia_final is not None:
+        cuerpo["secuencia_final"] = secuencia_final
+    return cliente.post(f"{API}/control/release", json=cuerpo, headers=_auth(movil))
+
+
+def test_drenaje_movil_a_pc_con_release_verificado(
+    cliente: TestClient, propietario: object
+) -> None:
+    """Regresión H-06/H-24 y drenaje de la época del móvil."""
+    movil = iniciar_sesion(cliente, tipo="MOBILE", nombre="Móvil")
+    epoca = movil["control_version"]
+    assert movil["control"]["estado"] == "MOBILE_ACTIVE"
+    assert _push_categoria(cliente, movil, secuencia=1, version=epoca)["estado"] == "PROCESADA"
+    pc = iniciar_sesion(cliente, tipo="DESKTOP", nombre="PC")
+
+    transferencia = cliente.post(
+        f"{API}/control/request",
+        json={
+            "transferencia_id": str(uuid.uuid4()),
+            "destino_id": pc["dispositivo"]["id"],
+            "version_esperada": epoca,
+        },
+        headers=_auth(movil),
+    ).json()
+    assert transferencia["transferencia"]["etapa"] == "DRENANDO_MOVIL"
+    assert transferencia["version_control"] == epoca + 1
+
+    # Durante el drenaje no se aceptan escrituras REST nuevas del móvil (H-24).
+    rest = cliente.post(
+        f"{API}/categorias",
+        json={"id": str(uuid.uuid4()), "nombre": "REST en drenaje"},
+        headers=cabeceras(movil, version=transferencia["version_control"]),
+    )
+    assert rest.status_code == 409
+    assert rest.json()["error"]["codigo"] == "TRANSFERENCIA_EN_CURSO"
+
+    # El móvil drena lo que registró offline con su época.
+    assert _push_categoria(cliente, movil, secuencia=2, version=epoca)["estado"] == "PROCESADA"
+    nueva_epoca = _push_categoria(
+        cliente, movil, secuencia=1, version=transferencia["version_control"]
+    )
+    assert nueva_epoca["estado"] == "NO_PROCESADA"
+    assert nueva_epoca["error"]["codigo"] == "TRANSFERENCIA_EN_CURSO"
+
+    # El release ya no confía en sin_pendientes: exige y verifica la secuencia final.
+    sin_final = _release(cliente, movil, transferencia, None)
+    assert sin_final.status_code == 422, sin_final.text
+    assert sin_final.json()["error"]["codigo"] == "SECUENCIA_FINAL_REQUERIDA"
+    for declarada in (3, 1):
+        incompleta = _release(cliente, movil, transferencia, declarada)
+        assert incompleta.status_code == 409, incompleta.text
+        assert incompleta.json()["error"]["codigo"] == "SECUENCIA_INCOMPLETA"
+    liberada = _release(cliente, movil, transferencia, 2)
+    assert liberada.status_code == 200, liberada.text
+    assert liberada.json()["transferencia"]["secuencia_liberada"] == 2
+
+    tardia = _push_categoria(cliente, movil, secuencia=3, version=epoca)
+    assert tardia["estado"] == "NO_PROCESADA"
+
+    activada = cliente.post(
+        f"{API}/control/activate",
+        json={
+            "transferencia_id": transferencia["transferencia"]["transferencia_id"],
+            "version_control": transferencia["version_control"],
+            "cursor_aplicado": 0,
+        },
+        headers=_auth(pc),
+    )
+    assert activada.status_code == 200, activada.text
+    assert activada.json()["estado"] == "DESKTOP_ACTIVE"
+
+
+def test_release_movil_con_conflicto_abierto_se_rechaza(
+    cliente: TestClient, propietario: object
+) -> None:
+    movil = iniciar_sesion(cliente, tipo="MOBILE", nombre="Móvil")
+    epoca = movil["control_version"]
+    respuesta = cliente.post(
+        f"{API}/sync/push",
+        json={
+            "operaciones": [
+                {
+                    "id": str(uuid.uuid4()),
+                    "tipo": "CREAR_CATEGORIA",
+                    "secuencia_local": 1,
+                    "version_control": epoca,
+                    "fecha_dispositivo": datetime.now(UTC).isoformat(),
+                    "contenido": {"id": "no-es-uuid", "nombre": "Mal"},
+                }
+            ]
+        },
+        headers=_auth(movil),
+    )
+    assert respuesta.json()["resultados"][0]["estado"] == "CONFLICTO"
+    pc = iniciar_sesion(cliente, tipo="DESKTOP", nombre="PC")
+    transferencia = cliente.post(
+        f"{API}/control/request",
+        json={
+            "transferencia_id": str(uuid.uuid4()),
+            "destino_id": pc["dispositivo"]["id"],
+            "version_esperada": epoca,
+        },
+        headers=_auth(movil),
+    ).json()
+    rechazo = _release(cliente, movil, transferencia, 1)
+    assert rechazo.status_code == 409
+    assert rechazo.json()["error"]["codigo"] == "CONFLICTOS_ABIERTOS"
