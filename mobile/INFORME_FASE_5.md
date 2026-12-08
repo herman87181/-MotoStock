@@ -217,3 +217,26 @@ E2E (`scripts/android_e2e.sh`, puerto 8011, base `motostock_test` en 127.0.0.1:5
 Conteo real (`app/build/test-results/testDebugUnitTest`): 100 pruebas, 0 fallos, 0 errores, 1 omitida (el E2E, que sin `MOTOSTOCK_E2E_URL` se omite; con el script corre y pasa). `:app:lintDebug`: 0 errores, 5 avisos (AGP/Gradle y Kotlin con versión más nueva, falta icono de aplicación, AutoboxingStateCreation). `:app:assembleDebug`: correcto.
 
 Riesgos abiertos: espera del PIN basada en reloj de pared; un resellado coloca la operación al final de la secuencia de la nueva época; ediciones locales optimistas de producto pueden ser pisadas por un snapshot hasta que el servidor procese la operación; cámara, Keystore, FileProvider, notificaciones y vibración sin probar en dispositivo (no hay emulador); con cierre 4000 no se reconecta hasta volver a primer plano; el WebSocket solo funciona en primer plano (sin FCM); el E2E no cubre el lector remoto ni el WebSocket real contra el backend.
+
+## Continuación de la interfaz móvil — 2026-12-08
+
+Se completó la pasada visual de las pantallas Android sobre la navegación y los
+flujos existentes: tema Material 3 claro/oscuro, componentes compartidos para
+estados y tarjetas, navegación principal, acceso/actividad de sesión, catálogo,
+lector remoto, POS, historial, inventario, sincronización y configuración. Se
+mantuvieron los textos en español y las restricciones de autoridad, confirmación
+explícita e idempotencia; no se añadieron funciones comerciales nuevas.
+
+Al validar, el lector remoto no compilaba por un import `TipoChip` obsoleto; se
+retiró. Verificación ejecutada desde `mobile/`:
+
+| Comando | Resultado |
+|---|---|
+| `./gradlew :app:testDebugUnitTest` | 114 pruebas, 0 fallos, 0 errores; 1 omitida (E2E sin URL configurada) |
+| `./gradlew :app:lintDebug` | Correcto; avisos no bloqueantes |
+| `./gradlew :app:assembleDebug` | Correcto; APK debug generado |
+| `git diff --check` | Sin errores de formato |
+
+No se encontró dispositivo Android ni emulador conectado (`adb devices -l`).
+Por tanto, el diseño está validado por compilación y lint, pero la revisión
+visual táctil en pantalla real sigue pendiente.
