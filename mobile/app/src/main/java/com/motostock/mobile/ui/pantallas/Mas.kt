@@ -1,0 +1,344 @@
+package com.motostock.mobile.ui.pantallas
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import com.motostock.mobile.dominio.Dinero
+import com.motostock.mobile.red.ConflictoItem
+import com.motostock.mobile.ui.BannerEstado
+import com.motostock.mobile.ui.FilaValor
+import com.motostock.mobile.ui.ModeloApp
+import com.motostock.mobile.ui.fechaLima
+import com.motostock.mobile.ui.textoEstadoOperacion
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+
+@Composable
+fun PantallaMas(modelo: ModeloApp, ir: (String) -> Unit) {
+    Column(Modifier.fillMaxSize().padding(8.dp)) {
+        listOf(
+            "inventario" to "Inventario: ingresos y conteos",
+            "control" to "Dispositivos y control",
+            "sync" to "Sincronización y conflictos",
+            "reporte" to "Resumen de ventas del día",
+            "config" to "Configuración y sesión",
+        ).forEach { (ruta, titulo) ->
+            ListItem(headlineContent = { Text(titulo) }, modifier = Modifier.clickable { ir(ruta) })
+            HorizontalDivider()
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Inventario
+@Composable
+fun PantallaInventario(modelo: ModeloApp) {
+    val estado by modelo.estado.collectAsState()
+    val conteos by modelo.conteosAbiertos.collectAsState()
+    var proveedor by rememberSaveable { mutableStateOf("") }
+    var motivo by rememberSaveable { mutableStateOf("") }
+    var conteoAbierto by rememberSaveable { mutableStateOf<String?>(null) }
+    val puede = estado?.estadoControl == "ACTIVO"
+    conteoAbierto?.let { id ->
+        PantallaConteo(modelo, id) { conteoAbierto = null }
+        return
+    }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (!puede) Text("Sin autoridad: el inventario solo se consulta.", color = MaterialTheme.colorScheme.error)
+        Text("Ingreso de mercadería", style = MaterialTheme.typography.titleMedium)
+        SelectorProducto(modelo) { modelo.agregarAEntrada(it) }
+        EditorLineas(modelo, modelo.entrada, mostrarPrecio = false)
+        OutlinedTextField(proveedor, { proveedor = it }, label = { Text("Proveedor (opcional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(motivo, { motivo = it }, label = { Text("Motivo (opcional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        Button(
+            onClick = { modelo.confirmarEntrada(proveedor, motivo); proveedor = ""; motivo = "" },
+            enabled = puede && !modelo.ocupado && modelo.entrada.isNotEmpty(),
+        ) { Text("Registrar ingreso") }
+        HorizontalDivider()
+        Text("Conteos", style = MaterialTheme.typography.titleMedium)
+        conteos.forEach { c ->
+            Card(Modifier.fillMaxWidth().clickable { conteoAbierto = c.id }) {
+                Column(Modifier.padding(12.dp)) {
+                    Text("Conteo ${c.tipo.lowercase()} · ${fechaLima(c.iniciadoEn)}", fontWeight = FontWeight.SemiBold)
+                    Text(if (c.origenLocal) "Iniciado en este móvil" else "Sincronizado", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { modelo.iniciarConteo("GENERAL", emptyList()) }, enabled = puede && !modelo.ocupado) { Text("Conteo general") }
+            OutlinedButton(
+                onClick = { modelo.iniciarConteo("PARCIAL", modelo.entrada.map { it.producto.producto.id }) },
+                enabled = puede && !modelo.ocupado && modelo.entrada.isNotEmpty(),
+            ) { Text("Conteo parcial (lista)") }
+        }
+        Text("El conteo parcial usa los productos de la lista de ingreso.", style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+private fun PantallaConteo(modelo: ModeloApp, conteoId: String, volver: () -> Unit) {
+    val detalles by modelo.detallesConteo(conteoId).collectAsState(emptyList())
+    val productos by modelo.productos.collectAsState()
+    val nombres = productos.associate { it.producto.id to it.producto.nombre }
+    var motivo by rememberSaveable { mutableStateOf("") }
+    var aceptarNoContados by rememberSaveable { mutableStateOf(false) }
+    var editando by remember { mutableStateOf<String?>(null) }
+    var cantidad by remember { mutableStateOf("") }
+    LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        item { TextButton(onClick = volver) { Text("← Volver") } }
+        items(detalles, key = { it.productoId }) { d ->
+            Row(Modifier.fillMaxWidth().clickable { editando = d.productoId; cantidad = d.cantidadContada?.toString() ?: "" }, verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(nombres[d.productoId] ?: d.productoId)
+                    Text("Esperado ${d.stockEsperado}", style = MaterialTheme.typography.bodySmall)
+                }
+                Text(d.cantidadContada?.toString() ?: "sin contar", fontWeight = FontWeight.Bold)
+            }
+            HorizontalDivider()
+        }
+        item {
+            OutlinedTextField(motivo, { motivo = it }, label = { Text("Motivo del ajuste") }, modifier = Modifier.fillMaxWidth())
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(aceptarNoContados, { aceptarNoContados = it })
+                Text("Omitir productos sin contar")
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { modelo.cancelarConteo(conteoId); volver() }, enabled = !modelo.ocupado) { Text("Cancelar conteo") }
+                Button(onClick = { modelo.confirmarConteo(conteoId, motivo, aceptarNoContados); volver() }, enabled = !modelo.ocupado && motivo.isNotBlank()) { Text("Confirmar ajuste") }
+            }
+        }
+    }
+    editando?.let { productoId ->
+        AlertDialog(
+            onDismissRequest = { editando = null },
+            title = { Text(nombres[productoId] ?: "Producto") },
+            text = {
+                OutlinedTextField(cantidad, { cantidad = it.filter(Char::isDigit) }, label = { Text("Cantidad contada") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+            },
+            confirmButton = {
+                TextButton(onClick = { modelo.registrarCuenta(conteoId, productoId, cantidad.toLongOrNull()); editando = null }) { Text("Guardar") }
+            },
+            dismissButton = { TextButton(onClick = { editando = null }) { Text("Cancelar") } },
+        )
+    }
+}
+
+// ---------------------------------------------------------------- Control
+@Composable
+fun PantallaControl(modelo: ModeloApp) {
+    val estado by modelo.estado.collectAsState()
+    val resumen by modelo.resumen.collectAsState()
+    var motivo by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(Unit) { modelo.cargarDispositivos() }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        BannerEstado(estado, resumen)
+        Text("Equipo: ${estado?.nombreDispositivo ?: "—"} · prefijo ${estado?.prefijoCodigo ?: "—"}", style = MaterialTheme.typography.bodySmall)
+        when (estado?.estadoControl) {
+            "SIN_PERMISO" -> {
+                Text("Para vender sin conexión, este móvil necesita la autoridad. La activación inicial solo procede si nadie la tiene; si la tiene la PC, se solicita una transferencia.")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { modelo.activarInicial() }, enabled = !modelo.ocupado) { Text("Activación inicial") }
+                    OutlinedButton(onClick = { modelo.tomarAutoridad() }, enabled = !modelo.ocupado) { Text("Solicitar a la PC") }
+                }
+            }
+            "ACTIVO" -> {
+                Text("Ceder la autoridad a una PC: el móvil congela nuevas ventas, envía todo lo pendiente y la libera.")
+                modelo.dispositivos.filter { it.tipo == "DESKTOP" && it.activo }.forEach { pc ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("${pc.nombre} · ${pc.estado_conexion}")
+                        OutlinedButton(onClick = { modelo.cederA(pc.id) }, enabled = !modelo.ocupado) { Text("Ceder") }
+                    }
+                }
+            }
+            "CONGELADO", "LIBERADO" -> {
+                Text("Transferencia en curso hacia la PC. Mientras el servidor siga en drenaje puede cancelarse; se emitirá una época nueva.")
+                OutlinedTextField(motivo, { motivo = it }, label = { Text("Motivo de cancelación") }, modifier = Modifier.fillMaxWidth())
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { modelo.sincronizarAhora() }, enabled = !modelo.ocupado) { Text("Continuar transferencia") }
+                    OutlinedButton(onClick = { modelo.cancelarTransferencia(motivo) }, enabled = !modelo.ocupado) { Text("Cancelar") }
+                }
+            }
+            "ACTIVACION_PENDIENTE" -> {
+                Text("Activación enviada; se confirma consultando al servidor. No se asume el permiso hasta la confirmación.")
+                Button(onClick = { modelo.sincronizarAhora() }, enabled = !modelo.ocupado) { Text("Consultar") }
+            }
+        }
+        HorizontalDivider()
+        Text("Dispositivos", style = MaterialTheme.typography.titleMedium)
+        modelo.dispositivos.forEach {
+            Text("${it.nombre} · ${it.tipo} · ${it.estado_conexion}" + (it.ultima_conexion?.let { u -> " · ${fechaLima(u)}" } ?: ""))
+        }
+        TextButton(onClick = { modelo.cargarDispositivos() }) { Text("Actualizar lista") }
+    }
+}
+
+// ---------------------------------------------------------------- Sync y conflictos
+@Composable
+fun PantallaSync(modelo: ModeloApp) {
+    val estado by modelo.estado.collectAsState()
+    val resumen by modelo.resumen.collectAsState()
+    val operaciones by modelo.operaciones.collectAsState()
+    var resolviendo by remember { mutableStateOf<ConflictoItem?>(null) }
+    LaunchedEffect(resumen.conflictos) { if (resumen.conflictos > 0) modelo.cargarConflictos() }
+    LazyColumn(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        item { BannerEstado(estado, resumen) }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { modelo.sincronizarAhora() }, enabled = !modelo.ocupado) { Text("Sincronizar ahora") }
+                OutlinedButton(onClick = { modelo.cargarConflictos() }, enabled = !modelo.ocupado) { Text("Ver conflictos") }
+            }
+        }
+        if (modelo.conflictosServidor.isNotEmpty()) item { Text("Conflictos en el servidor", style = MaterialTheme.typography.titleMedium) }
+        items(modelo.conflictosServidor, key = { "c" + it.id }) { c ->
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("${c.tipo_operacion} · secuencia ${c.secuencia_local ?: "—"} · época ${c.version_control}", fontWeight = FontWeight.SemiBold)
+                    Text("Motivo: ${c.error_codigo ?: "—"}")
+                    Text("Recibido: ${fechaLima(c.recibido_en)}", style = MaterialTheme.typography.bodySmall)
+                    Text(c.contenido.toString().take(400), style = MaterialTheme.typography.bodySmall)
+                    Button(onClick = { resolviendo = c }, enabled = estado?.estadoControl == "ACTIVO") { Text("Resolver") }
+                }
+            }
+        }
+        item { Text("Cola local (más recientes primero)", style = MaterialTheme.typography.titleMedium) }
+        items(operaciones, key = { it.id }) { op ->
+            Column {
+                Text("#${op.secuenciaLocal} · ${op.tipo} · época ${op.epoca}", fontWeight = FontWeight.SemiBold)
+                Text(textoEstadoOperacion(op.estado) + " · intentos ${op.intentos}", style = MaterialTheme.typography.bodySmall)
+                op.errorMensaje?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+                HorizontalDivider()
+            }
+        }
+    }
+    resolviendo?.let { c -> DialogoResolucion(modelo, c) { resolviendo = null } }
+}
+
+/** Las tres acciones de ADR-0002; ninguna borra el original ni inventa stock. */
+@Composable
+private fun DialogoResolucion(modelo: ModeloApp, c: ConflictoItem, cerrar: () -> Unit) {
+    var accion by remember { mutableStateOf("REGISTRAR_RECONCILIADA") }
+    var motivo by remember { mutableStateOf("") }
+    var reciboId by remember { mutableStateOf("") }
+    var confirmarSinEfecto by remember { mutableStateOf(false) }
+    val esComercial = c.tipo_operacion == "REGISTRAR_VENTA" || c.tipo_operacion == "ENTRADA"
+    val datos: JsonObject? = when (accion) {
+        "VINCULAR_RECIBO" -> reciboId.trim().takeIf { it.isNotEmpty() }?.let { JsonObject(mapOf("recibo_id" to JsonPrimitive(it))) }
+        "REGISTRAR_RECONCILIADA" -> if (esComercial) JsonObject(emptyMap()) else JsonObject(mapOf("contenido" to c.contenido))
+        else -> if (esComercial) {
+            if (confirmarSinEfecto) JsonObject(mapOf("confirmar_sin_efecto_fisico" to JsonPrimitive(true))) else null
+        } else {
+            JsonObject(emptyMap())
+        }
+    }
+    AlertDialog(
+        onDismissRequest = cerrar,
+        title = { Text("Resolver ${c.tipo_operacion}") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf(
+                    "REGISTRAR_RECONCILIADA" to "Registrar reconciliada (ocurrió; se registra con la base actual)",
+                    "VINCULAR_RECIBO" to "Vincular a un recibo ya confirmado",
+                    "DECLARAR_NO_OCURRIDA" to "Declarar que no ocurrió",
+                ).forEach { (valor, texto) ->
+                    Row(Modifier.clickable { accion = valor }, verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(accion == valor, { accion = valor })
+                        Text(texto, Modifier.width(240.dp))
+                    }
+                }
+                if (accion == "VINCULAR_RECIBO") OutlinedTextField(reciboId, { reciboId = it }, label = { Text("ID del recibo") })
+                if (accion == "DECLARAR_NO_OCURRIDA" && esComercial) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(confirmarSinEfecto, { confirmarSinEfecto = it })
+                        Text("Confirmo que no hubo entrega ni cobro")
+                    }
+                }
+                OutlinedTextField(motivo, { motivo = it }, label = { Text("Motivo (obligatorio)") })
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { datos?.let { modelo.resolver(c.id, accion, motivo, it) }; cerrar() },
+                enabled = datos != null && motivo.isNotBlank() && !modelo.ocupado,
+            ) { Text("Resolver") }
+        },
+        dismissButton = { TextButton(onClick = cerrar) { Text("Cancelar") } },
+    )
+}
+
+// ---------------------------------------------------------------- Reporte y configuración
+@Composable
+fun PantallaReporte(modelo: ModeloApp) {
+    LaunchedEffect(Unit) { modelo.cargarReporte() }
+    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Ventas del día (servidor)", style = MaterialTheme.typography.titleMedium)
+        Text("Requiere conexión; no incluye ventas locales aún no sincronizadas.", style = MaterialTheme.typography.bodySmall)
+        val r = modelo.reporte
+        if (r == null) {
+            Text("Sin datos.")
+        } else {
+            FilaValor("Fecha", r.fecha)
+            FilaValor("Ventas confirmadas", r.ventas_confirmadas.toString())
+            FilaValor("Unidades", r.unidades_vendidas.toString())
+            FilaValor("Bruto", Dinero.formatear(r.importe_bruto_centimos))
+            FilaValor("Descuentos", Dinero.formatear(r.descuentos_centimos))
+            FilaValor("Cobrado", Dinero.formatear(r.cobrado_centimos))
+            FilaValor("Reembolsado", Dinero.formatear(r.reembolsado_centimos))
+            FilaValor("Neto", Dinero.formatear(r.neto_centimos), destacado = true)
+            r.metodos.forEach { FilaValor(it.metodo, Dinero.formatear(it.neto_centimos)) }
+        }
+        TextButton(onClick = { modelo.cargarReporte() }) { Text("Actualizar") }
+    }
+}
+
+@Composable
+fun PantallaConfiguracion(modelo: ModeloApp) {
+    val estado by modelo.estado.collectAsState()
+    var actual by remember { mutableStateOf("") }
+    var nueva by remember { mutableStateOf("") }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilaValor("Usuario", estado?.nombreUsuario ?: "—")
+        FilaValor("Servidor", modelo.urlApi)
+        FilaValor("Negocio", estado?.nombreNegocio ?: "—")
+        HorizontalDivider()
+        Text("Cambiar contraseña", style = MaterialTheme.typography.titleMedium)
+        OutlinedTextField(actual, { actual = it }, label = { Text("Actual") }, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(nueva, { nueva = it }, label = { Text("Nueva") }, visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
+        Button(onClick = { modelo.cambiarPassword(actual, nueva); actual = ""; nueva = "" }, enabled = actual.isNotEmpty() && nueva.isNotEmpty() && !modelo.ocupado) { Text("Guardar contraseña") }
+        HorizontalDivider()
+        Text("Cerrar sesión se bloquea si hay operaciones sin sincronizar o si este móvil tiene la autoridad.", style = MaterialTheme.typography.bodySmall)
+        OutlinedButton(onClick = { modelo.cerrarSesion() }, enabled = !modelo.ocupado) { Text("Cerrar sesión") }
+    }
+}

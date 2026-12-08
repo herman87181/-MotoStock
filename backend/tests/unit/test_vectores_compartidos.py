@@ -8,11 +8,13 @@ dejarían de coincidir.
 from __future__ import annotations
 
 import json
+import uuid
 from pathlib import Path
 from typing import Any
 
 import pytest
 from app.core.codigos import validar_codigo, variantes_equivalentes
+from app.modules.inventory.service import NAMESPACE_AJUSTE_CONTEO
 from app.modules.sales.service import importe_devolucion, repartir_descuento
 
 VECTORES: dict[str, Any] = json.loads(
@@ -72,3 +74,11 @@ def test_validacion_codigos(caso: dict[str, Any]) -> None:
 @pytest.mark.parametrize("caso", VECTORES["equivalencias_codigo"])
 def test_equivalencias_codigo(caso: dict[str, Any]) -> None:
     assert variantes_equivalentes(caso["codigo"]) == caso["variantes"]
+
+
+@pytest.mark.parametrize("caso", VECTORES["ajuste_conteo"]["casos"])
+def test_id_de_ajuste_de_conteo(caso: dict[str, Any]) -> None:
+    """El cliente reconoce el ajuste de su conteo por este ID determinista."""
+    assert VECTORES["ajuste_conteo"]["namespace"] == str(NAMESPACE_AJUSTE_CONTEO)
+    calculado = uuid.uuid5(NAMESPACE_AJUSTE_CONTEO, caso["conteo_id"])
+    assert str(calculado) == caso["operacion_ajuste_id"]

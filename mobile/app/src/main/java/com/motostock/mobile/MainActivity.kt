@@ -3,57 +3,125 @@ package com.motostock.mobile
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import com.motostock.mobile.ui.ModeloApp
+import com.motostock.mobile.ui.pantallas.PantallaCambioPassword
+import com.motostock.mobile.ui.pantallas.PantallaConfiguracion
+import com.motostock.mobile.ui.pantallas.PantallaControl
+import com.motostock.mobile.ui.pantallas.PantallaEscanear
+import com.motostock.mobile.ui.pantallas.PantallaInicio
+import com.motostock.mobile.ui.pantallas.PantallaInventario
+import com.motostock.mobile.ui.pantallas.PantallaLogin
+import com.motostock.mobile.ui.pantallas.PantallaMas
+import com.motostock.mobile.ui.pantallas.PantallaProductos
+import com.motostock.mobile.ui.pantallas.PantallaReporte
+import com.motostock.mobile.ui.pantallas.PantallaSync
+import com.motostock.mobile.ui.pantallas.PantallaVentas
 import com.motostock.mobile.ui.theme.MotoStockTheme
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
         setContent {
             MotoStockTheme {
-                Surface(modifier = Modifier.fillMaxSize()) {
-                    PantallaFaseCero()
-                }
+                Surface(modifier = Modifier.fillMaxSize()) { Raiz() }
             }
         }
     }
-}
 
-@Composable
-fun PantallaFaseCero() {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(
-            text = "MotoStock",
-            style = MaterialTheme.typography.headlineMedium,
-        )
-        Text(
-            text = "Fase 0 · esqueleto verificable",
-            style = MaterialTheme.typography.bodyLarge,
-        )
+    override fun onResume() {
+        super.onResume()
+        // docs/07: sincronizar al abrir / volver al primer plano.
+        val contenedor = (application as MotoStockApp).contenedor
+        if (contenedor.haySesion) contenedor.programarSync()
     }
 }
 
-@Preview(showBackground = true)
+private data class Destino(val ruta: String, val titulo: String, val icono: String)
+
+private val DESTINOS = listOf(
+    Destino("inicio", "Inicio", "⌂"),
+    Destino("productos", "Productos", "▦"),
+    Destino("escanear", "Escanear", "⌁"),
+    Destino("ventas", "Ventas", "S/"),
+    Destino("mas", "Más", "⋯"),
+)
+
 @Composable
-private fun PantallaFaseCeroPreview() {
-    MotoStockTheme {
-        PantallaFaseCero()
+private fun Raiz(modelo: ModeloApp = viewModel()) {
+    val estado by modelo.estado.collectAsState()
+    val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(modelo.mensaje) {
+        modelo.mensaje?.let { snackbar.showSnackbar(it); modelo.mensaje = null }
+    }
+    if (!modelo.haySesion) {
+        Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { p -> Box(Modifier.padding(p)) { PantallaLogin(modelo) } }
+        return
+    }
+    if (estado?.debeCambiarPassword == true) {
+        Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { p -> Box(Modifier.padding(p)) { PantallaCambioPassword(modelo) } }
+        return
+    }
+    val nav = rememberNavController()
+    val actual by nav.currentBackStackEntryAsState()
+    val ir: (String) -> Unit = { ruta ->
+        nav.navigate(ruta) {
+            popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+    Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
+        bottomBar = {
+            NavigationBar {
+                DESTINOS.forEach { d ->
+                    NavigationBarItem(
+                        selected = actual?.destination?.route == d.ruta,
+                        onClick = { ir(d.ruta) },
+                        // Glifo de texto: evita depender de material-icons; la etiqueta siempre acompaña.
+                        icon = { Text(d.icono, style = MaterialTheme.typography.titleMedium) },
+                        label = { Text(d.titulo) },
+                    )
+                }
+            }
+        },
+    ) { relleno ->
+        NavHost(nav, startDestination = "inicio", modifier = Modifier.padding(relleno)) {
+            composable("inicio") { PantallaInicio(modelo, irAVenta = { ir("ventas") }, irASync = { nav.navigate("sync") }) }
+            composable("productos") { PantallaProductos(modelo) }
+            composable("escanear") { PantallaEscanear(modelo, irAVenta = { ir("ventas") }, irAInventario = { nav.navigate("inventario") }) }
+            composable("ventas") { PantallaVentas(modelo) }
+            composable("mas") { PantallaMas(modelo) { nav.navigate(it) } }
+            composable("inventario") { PantallaInventario(modelo) }
+            composable("control") { PantallaControl(modelo) }
+            composable("sync") { PantallaSync(modelo) }
+            composable("reporte") { PantallaReporte(modelo) }
+            composable("config") { PantallaConfiguracion(modelo) }
+        }
     }
 }

@@ -58,9 +58,7 @@ def validar_codigo(codigo: str, formato: str) -> str | None:
             return f"{formato} debe tener {longitud} dígitos"
         if formato != "UPC_E" and digito_control_gs1(codigo[:-1]) != int(codigo[-1]):
             return f"dígito de control inválido para {formato}"
-    if formato == "ITF" and (
-        not codigo.isascii() or not codigo.isdigit() or len(codigo) % 2 != 0
-    ):
+    if formato == "ITF" and (not codigo.isascii() or not codigo.isdigit() or len(codigo) % 2 != 0):
         return "ITF debe tener una cantidad par de dígitos"
     if formato in {"CODE_128", "CODE_39", "CODABAR"} and not codigo.isascii():
         return f"{formato} solo admite caracteres ASCII"

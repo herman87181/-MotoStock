@@ -336,5 +336,22 @@
     "ABC"
    ]
   }
- ]
+ ],
+ "ajuste_conteo": {
+  "namespace": "5d0c3a5e-6f61-4c3c-9a9b-6d6f746f7374",
+  "casos": [
+   {
+    "conteo_id": "00000000-0000-4000-8000-000000000001",
+    "operacion_ajuste_id": "f809191c-11e2-53a6-8da5-76e350893cd2"
+   },
+   {
+    "conteo_id": "7f3e2a10-5b4c-4d8e-9f01-23456789abcd",
+    "operacion_ajuste_id": "d6edaa4e-7942-5d39-bb6a-b4661c98f8de"
+   },
+   {
+    "conteo_id": "ffffffff-ffff-4fff-bfff-ffffffffffff",
+    "operacion_ajuste_id": "71d087ed-7699-5463-9031-a9b153793b22"
+   }
+  ]
+ }
 }
