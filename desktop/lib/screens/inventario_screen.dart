@@ -4,7 +4,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api/models.dart';
 import '../state/app_state.dart';
+import '../state/recarga_por_avisos.dart';
 import '../theme.dart';
+import '../utils/archivos.dart';
 import '../widgets/comunes.dart';
 import 'conteo_screen.dart';
 import 'entrada_dialog.dart';
@@ -20,7 +22,8 @@ class PantallaInventario extends StatefulWidget {
   State<PantallaInventario> createState() => _PantallaInventarioState();
 }
 
-class _PantallaInventarioState extends State<PantallaInventario> {
+class _PantallaInventarioState extends State<PantallaInventario>
+    with RecargaPorAvisos<PantallaInventario> {
   final _buscar = TextEditingController();
   List<InventarioItem> _items = const [];
   InventarioItem? _seleccionado;
@@ -34,10 +37,18 @@ class _PantallaInventarioState extends State<PantallaInventario> {
   void initState() {
     super.initState();
     _cargar();
+    escucharAvisos();
   }
 
   @override
+  AppState get estadoApp => widget.state;
+
+  @override
+  Future<void> recargar() => _cargar();
+
+  @override
   void dispose() {
+    dejarDeEscucharAvisos();
     _buscar.dispose();
     super.dispose();
   }
@@ -81,6 +92,17 @@ class _PantallaInventarioState extends State<PantallaInventario> {
     if (registrada != true) return;
     await _cargar();
     if (mounted) mostrarSnack(context, 'Entrada registrada.');
+  }
+
+  Future<void> _exportarExcel() async {
+    try {
+      final bytes = await widget.state.servicio.inventarioXlsx();
+      final fecha = DateFormat('yyyyMMdd-HHmm').format(DateTime.now());
+      final ruta = await guardarBytes('inventario-$fecha.xlsx', bytes);
+      if (mounted) mostrarSnack(context, 'Inventario exportado en $ruta');
+    } catch (error) {
+      if (mounted) mostrarSnack(context, mensajeDeError(error), error: true);
+    }
   }
 
   Future<void> _abrirConteo() async {
@@ -192,6 +214,11 @@ class _PantallaInventarioState extends State<PantallaInventario> {
                 onPressed: _abrirConteo,
                 icon: const Icon(Icons.fact_check_outlined),
                 label: const Text('Conteo físico'),
+              ),
+              IconButton(
+                tooltip: 'Exportar a Excel',
+                onPressed: _exportarExcel,
+                icon: const Icon(Icons.table_view_outlined),
               ),
               IconButton(
                 tooltip: 'Actualizar',

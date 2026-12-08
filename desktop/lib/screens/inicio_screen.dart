@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api/models.dart';
 import '../state/app_state.dart';
+import '../state/recarga_por_avisos.dart';
 import '../theme.dart';
 import '../widgets/comunes.dart';
 
@@ -19,7 +20,8 @@ class PantallaInicio extends StatefulWidget {
   State<PantallaInicio> createState() => _PantallaInicioState();
 }
 
-class _PantallaInicioState extends State<PantallaInicio> {
+class _PantallaInicioState extends State<PantallaInicio>
+    with RecargaPorAvisos<PantallaInicio> {
   ReporteDiario? _reporte;
   List<InventarioItem> _alertas = const [];
   bool _cargando = true;
@@ -36,6 +38,19 @@ class _PantallaInicioState extends State<PantallaInicio> {
   void initState() {
     super.initState();
     _cargar();
+    escucharAvisos();
+  }
+
+  @override
+  AppState get estadoApp => widget.state;
+
+  @override
+  Future<void> recargar() => _cargar();
+
+  @override
+  void dispose() {
+    dejarDeEscucharAvisos();
+    super.dispose();
   }
 
   Future<void> _cargar() async {
