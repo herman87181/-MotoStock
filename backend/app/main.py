@@ -30,6 +30,7 @@ from app.modules.products.router import router as products_router
 from app.modules.reports.router import router as reports_router
 from app.modules.sales.router import router as sales_router
 from app.modules.sync.router import router as sync_router
+from app.realtime.router import router as realtime_router
 
 settings = get_settings()
 configurar_logging()
@@ -94,3 +95,4 @@ app.include_router(sync_router, prefix=settings.api_prefix, responses=RESPUESTAS
 app.include_router(documents_router, prefix=settings.api_prefix, responses=RESPUESTAS_ERROR)
 app.include_router(comprobantes_router, prefix=settings.api_prefix, responses=RESPUESTAS_ERROR)
 app.include_router(reports_router, prefix=settings.api_prefix, responses=RESPUESTAS_ERROR)
+app.include_router(realtime_router, prefix=settings.api_prefix)

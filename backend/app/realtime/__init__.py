@@ -1,1 +1,1 @@
-"""Capa WebSocket. Se implementa a partir de la fase 4/7."""
+"""Capa WebSocket: registro de conexiones, escáner remoto y notificaciones (docs/06)."""

@@ -37,6 +37,7 @@ from app.modules.control.schemas import (
     TransferenciaInfo,
     VinculacionRespuesta,
 )
+from app.realtime.notificaciones import encolar, encolar_control, encolar_revocacion
 
 
 def _ahora() -> datetime:
@@ -180,6 +181,7 @@ def _cerrar_sesiones_escaner(sesion: Session, vinculacion_id: uuid.UUID) -> None
     for sesion_escaner in sesiones:
         sesion_escaner.estado = "CERRADA"
         sesion_escaner.finalizado_en = _ahora()
+        encolar(sesion, "scanner.stopped", {"motivo": "VINCULO_REVOCADO"}, sesion_escaner.id)
 
 
 def revocar_vinculacion(
@@ -232,6 +234,7 @@ def revocar_dispositivo(
     ahora = _ahora()
     dispositivo.activo = False
     dispositivo.revocado_en = ahora
+    encolar_revocacion(sesion, dispositivo_id=dispositivo.id)
     sesion.query(Sesion).filter(Sesion.dispositivo_id == dispositivo.id).update(
         {Sesion.revocado_en: ahora}
     )
@@ -327,7 +330,17 @@ def solicitar_transferencia(contexto: Contexto, datos: ControlRequest) -> dict[s
         entidad_id=str(control.transferencia_id),
         valor_nuevo=serializar_control(control),
     )
+    encolar(
+        sesion,
+        "control.transfer_requested",
+        {
+            "transferencia_id": str(control.transferencia_id),
+            "destino_id": str(destino.id),
+            "version_control": control.version_control,
+        },
+    )
     respuesta = serializar_control(control)
+    encolar_control(sesion, control)
     sesion.commit()
     return respuesta
 
@@ -438,6 +451,7 @@ def liberar_transferencia(contexto: Contexto, datos: ControlRelease) -> dict[str
         valor_nuevo=serializar_control(control),
     )
     respuesta = serializar_control(control)
+    encolar_control(sesion, control)
     sesion.commit()
     return respuesta
 
@@ -493,6 +507,7 @@ def activar_transferencia(contexto: Contexto, datos: ControlActivate) -> dict[st
         valor_nuevo=serializar_control(control),
     )
     respuesta = serializar_control(control)
+    encolar_control(sesion, control)
     sesion.commit()
     return respuesta
 
@@ -540,6 +555,7 @@ def activar_inicial(contexto: Contexto, datos: ControlActivateInicial) -> dict[s
         valor_nuevo=serializar_control(control),
     )
     respuesta = serializar_control(control)
+    encolar_control(sesion, control)
     sesion.commit()
     return respuesta
 
@@ -595,6 +611,7 @@ def cancelar_transferencia(contexto: Contexto, datos: ControlCancel) -> dict[str
         motivo=datos.motivo,
     )
     respuesta = serializar_control(control)
+    encolar_control(sesion, control)
     sesion.commit()
     return respuesta
 

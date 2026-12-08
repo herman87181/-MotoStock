@@ -313,3 +313,48 @@ transferencia completa PC → móvil → PC persiste entre peticiones.
 Limitación: con el código original la carrera del refresh no siempre se
 reproduce (depende del orden de llegada); con el bloqueo la prueba es
 determinista.
+
+## Fase 7 — WebSocket y escáner remoto: backend (2026-12-07)
+
+### Cambios
+- `backend/app/realtime/hub.py`: registro en memoria de una conexión por dispositivo
+  (la nueva cierra la anterior con 4000), difusión, revocación por sesión, dispositivo
+  o usuario, y publicación segura desde el threadpool.
+- `backend/app/realtime/escaner.py`: máquina de estados de `SesionEscaner`
+  (SOLICITADA → ACTIVA → PAUSADA/CERRADA), persistencia y deduplicación de
+  `EventoEscaner` por ID + hash, ACK terminal guardado (un ACK perdido se recupera del
+  registro), reanudación solo con el mismo `operacion_cliente_id`, vencimiento a 30 min,
+  autoridad de la PC exigida en contextos que modifican datos. No toca inventario ni
+  ventas.
+- `backend/app/realtime/notificaciones.py`: cola por transacción en `sesion.info`,
+  publicada en `after_commit` y descartada en `after_rollback`. `registrar_cambio`
+  alimenta `products.updated`, `inventory.updated`, `sales.created` y `sync.required`;
+  los servicios de control encolan `control.changed` y `control.transfer_requested`;
+  logout, revocación de dispositivo y cambio de contraseña cierran las conexiones.
+- `backend/app/realtime/router.py`: `/api/v1/ws` con Bearer en el handshake, sobre
+  estricto, 16 KiB, rate limit, `ping`/`pong`, timeout de 90 s, revalidación cada 30 s,
+  presencia `device.connected/disconnected` y limpieza protegida de la cancelación.
+- `backend/app/core/operaciones.py`: `validar_token` compartido por REST y WebSocket.
+- ADR-0007 (detalles del transporte) y `contracts/CHANGELOG.md` 1.2.
+
+### Pruebas (reales)
+`tests/integration/test_websocket.py`, 7 pruebas con `cliente_real`: handshake sin
+token o con token falso (4401), sobre inválido, evento desconocido, mensaje > 16 KiB
+(1009); flujo completo start/ready/barcode/ack/stop con reintento del mismo ID, mismo
+ID con otro contenido, ACK perdido, ACK repetido que no cambia el terminal, sesión
+cerrada, y verificación de que no hay ventas ni cambio de stock; contexto VENTA sin
+autoridad rechazado y CONSULTA permitido; pausa por desconexión y reanudación solo con
+el mismo carrito; reemplazo de sesión; notificaciones tras commit (la venta rechazada
+no se anuncia) y aviso de transferencia; logout que cierra la conexión con 4001.
+
+| Comando | Resultado |
+|---|---|
+| `uv run pytest` (backend completo) | 155 pasadas, 0 fallidas |
+| `ruff check app tests`, `ruff format`, `mypy app tests` | sin hallazgos |
+
+### Limitaciones
+- Registro de conexiones en memoria: un solo proceso (ADR-0007).
+- Notificación FCM en segundo plano: no implementada (requiere proyecto Firebase, es
+  decir, un recurso remoto sin autorización). El móvil muestra la opción manual.
+- `restauracion-nueva-generacion` desde la CLI corre en otro proceso: las conexiones
+  abiertas se cierran en la siguiente revalidación (≤ 30 s de tráfico), no al instante.

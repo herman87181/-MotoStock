@@ -16,3 +16,4 @@ pueden validarse localmente y documentarse aquí.
 | [ADR-0004](ADR-0004-generacion-servidor.md) | Contrato de `generacion_servidor` | Aceptada, implementada |
 | [ADR-0005](ADR-0005-retencion-recibos-y-cambios.md) | Retención de recibos, resultados y cambios | Aceptada |
 | [ADR-0006](ADR-0006-asignacion-inicial-de-autoridad.md) | Asignación inicial de autoridad | Aceptada con ajuste, implementada |
+| [ADR-0007](ADR-0007-detalles-transporte-websocket.md) | Detalles del transporte WebSocket (heartbeat, límites, cierres, errores) | Aceptada, implementada |

@@ -22,6 +22,7 @@ from app.models.audit import Auditoria
 from app.models.auth import Dispositivo, Sesion, Usuario
 from app.models.control import ControlOperativo
 from app.models.sync import CambioSincronizacion, OperacionSincronizacion
+from app.realtime.notificaciones import encolar_cambio
 
 _bearer = HTTPBearer(auto_error=False)
 
@@ -49,13 +50,12 @@ def _ahora() -> datetime:
     return datetime.now(UTC)
 
 
-def obtener_contexto_password_temporal(
-    credenciales: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
-    sesion: Annotated[Session, Depends(get_db)],
-) -> Contexto:
-    if credenciales is None:
-        raise ErrorMotoStock("NO_AUTENTICADO", "Falta el token de acceso.", status_code=401)
-    payload = decodificar_access_token(credenciales.credentials)
+def validar_token(sesion: Session, token: str) -> Contexto:
+    """Valida un access token contra la sesión persistida (revocación incluida).
+
+    La usan la dependencia REST y el handshake/revalidación del WebSocket.
+    """
+    payload = decodificar_access_token(token)
     sesion_actual = sesion.get(Sesion, uuid.UUID(payload["sid"]))
     if sesion_actual is None or sesion_actual.revocado_en is not None:
         raise ErrorMotoStock("SESION_REVOCADA", "La sesión no está vigente.", status_code=401)
@@ -77,6 +77,15 @@ def obtener_contexto_password_temporal(
         dispositivo=dispositivo,
         sesion_actual=sesion_actual,
     )
+
+
+def obtener_contexto_password_temporal(
+    credenciales: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
+    sesion: Annotated[Session, Depends(get_db)],
+) -> Contexto:
+    if credenciales is None:
+        raise ErrorMotoStock("NO_AUTENTICADO", "Falta el token de acceso.", status_code=401)
+    return validar_token(sesion, credenciales.credentials)
 
 
 def obtener_contexto(
@@ -327,6 +336,7 @@ def registrar_cambio(
             contenido=contenido,
         )
     )
+    encolar_cambio(sesion, entidad, entidad_id, contenido, control.ultimo_cursor)
 
 
 class OperacionComercial:

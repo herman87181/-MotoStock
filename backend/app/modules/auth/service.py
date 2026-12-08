@@ -33,6 +33,7 @@ from app.modules.auth.schemas import (
     SesionRespuesta,
     UsuarioRespuesta,
 )
+from app.realtime.notificaciones import encolar_revocacion
 
 ALFABETO_PREFIJO = string.ascii_uppercase + string.digits
 
@@ -339,6 +340,7 @@ def logout(sesion: Session, contexto: Contexto) -> None:
             status_code=409,
         )
     contexto.sesion_actual.revocado_en = _ahora()
+    encolar_revocacion(sesion, sesion_id=contexto.sesion_actual.id)
     registrar_auditoria(
         sesion,
         contexto,
@@ -357,6 +359,7 @@ def cambiar_password(sesion: Session, contexto: Contexto, actual: str, nuevo: st
     contexto.usuario.password_hash = hash_password(nuevo)
     contexto.usuario.debe_cambiar_password = False
     ahora = _ahora()
+    encolar_revocacion(sesion, usuario_id=contexto.usuario.id)
     sesion.query(Sesion).filter(Sesion.usuario_id == contexto.usuario.id).update(
         {Sesion.revocado_en: ahora}
     )

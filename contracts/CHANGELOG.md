@@ -5,6 +5,15 @@ aplican sin periodo de transición, cada uno respaldado por una ADR. `openapi.js
 exporta de la app real con `make backend-openapi`; `ejemplos.json` lo valida
 `backend/tests/unit/test_contrato_ejemplos.py`.
 
+## 1.2 — 2026-12-07 (fase 7, WebSocket)
+
+| Cambio | Tipo | ADR |
+|---|---|---|
+| Endpoint `/api/v1/ws` implementado: handshake Bearer, `ping`/`pong`, códigos de cierre 4000/4001/4401/4403/4408/1008/1009 | Nuevo | ADR-0007 |
+| `scanner.started` (servidor → PC) con `operacion_cliente_id`, `contexto`, `estado`, `vence_en` | Nuevo | ADR-0007 |
+| Catálogo de códigos del evento `error` | Nuevo | ADR-0007 |
+| `products.updated`/`inventory.updated` con `completo` cuando se truncan los IDs | Nuevo | ADR-0007 |
+
 ## 1.1 — 2026-12-08 (auditoría de fases 1–4, bloques 7–10)
 
 | Cambio | Tipo | ADR / hallazgo |
