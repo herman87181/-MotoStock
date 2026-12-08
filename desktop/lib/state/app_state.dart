@@ -19,7 +19,10 @@ class AppState extends ChangeNotifier {
     this.api = api ?? ApiClient(baseUrl: _baseUrl);
     this.api.onSesionRenovada = _sesionRenovada;
     this.api.onSesionExpirada = _sesionExpirada;
-    servicio = Servicio(this.api);
+    servicio = Servicio(
+      this.api,
+      almacenInciertas: Almacen(nombreArchivo: 'operaciones_inciertas.json'),
+    );
     diarioVentas = DiarioVentas(
       almacen: diarioAlmacen ?? Almacen(nombreArchivo: 'venta_pendiente.json'),
       enviar: servicio.enviarVenta,

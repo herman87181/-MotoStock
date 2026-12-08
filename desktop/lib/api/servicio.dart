@@ -3,30 +3,78 @@ import 'dart:typed_data';
 
 import 'api_client.dart';
 import 'api_exception.dart';
+import '../state/almacen.dart';
 import '../state/diario_ventas.dart';
 import 'models.dart';
 
 /// Operaciones tipadas sobre la API central.
 class Servicio {
-  Servicio(this.api);
+  Servicio(this.api, {Almacen? almacenInciertas})
+    // ignore: prefer_initializing_formals — los parámetros con nombre no pueden ser privados.
+    : _almacenInciertas = almacenInciertas;
 
   final ApiClient api;
 
   /// Altas cuyo resultado quedó incierto (sin respuesta, 5xx, 408, 429...), por
   /// ruta y contenido. Reintentar el mismo contenido reutiliza la clave y el ID,
   /// así el servidor devuelve el recibo guardado en vez de aplicar dos veces
-  /// (RN-67). Solo vive en memoria: tras reiniciar, el usuario debe revisar el
-  /// inventario antes de repetir. Las ventas usan el diario persistente.
-  final Map<String, ({String clave, String id})> _inciertas = {};
+  /// (RN-67). Se persisten en disco para sobrevivir a un reinicio de la app; las
+  /// ventas usan su propio diario.
+  final Almacen? _almacenInciertas;
+  final Map<String, _Incierta> _inciertas = {};
+  bool _inciertasCargadas = false;
+
+  static const Duration _vigenciaInciertas = Duration(days: 7);
+
+  Future<void> _asegurarInciertas() async {
+    if (_inciertasCargadas) return;
+    _inciertasCargadas = true;
+    final almacen = _almacenInciertas;
+    if (almacen == null) return;
+    final datos = await almacen.leer();
+    final lista = datos?['operaciones'];
+    if (lista is! List) return;
+    final limite = DateTime.now().toUtc().subtract(_vigenciaInciertas);
+    for (final item in lista) {
+      final incierta = _Incierta.desde(item);
+      if (incierta == null || !incierta.guardadaEn.isAfter(limite)) continue;
+      _inciertas[incierta.huella] = incierta;
+    }
+  }
+
+  Future<void> _guardarInciertas() async {
+    final almacen = _almacenInciertas;
+    if (almacen == null) return;
+    final limite = DateTime.now().toUtc().subtract(_vigenciaInciertas);
+    _inciertas.removeWhere((_, i) => !i.guardadaEn.isAfter(limite));
+    await almacen.escribirEstricto({
+      'operaciones': [for (final i in _inciertas.values) i.aJson()],
+    });
+  }
 
   Future<dynamic> _postComercial(
     String path, {
     required Map<String, dynamic> contenido,
     String campoId = 'id',
   }) async {
+    await _asegurarInciertas();
     final huella = '$path ${jsonEncode(contenido)}';
-    final ids = _inciertas[huella] ?? (clave: nuevoUuid(), id: nuevoUuid());
-    _inciertas[huella] = ids;
+    final ids =
+        _inciertas[huella]?.ids ?? (clave: nuevoUuid(), id: nuevoUuid());
+    if (_inciertas[huella] == null) {
+      _inciertas[huella] = _Incierta(
+        huella: huella,
+        clave: ids.clave,
+        id: ids.id,
+        guardadaEn: DateTime.now().toUtc(),
+      );
+      // Se persiste antes de enviar: si la app se cierra, el reintento usa lo mismo.
+      try {
+        await _guardarInciertas();
+      } catch (_) {
+        // Sin disco disponible: la clave sigue en memoria para esta sesión.
+      }
+    }
     try {
       final respuesta = await api.post(
         path,
@@ -34,11 +82,21 @@ class Servicio {
         idempotencyKey: ids.clave,
         body: {campoId: ids.id, ...contenido},
       );
-      _inciertas.remove(huella);
+      await _olvidarIncierta(huella);
       return respuesta;
     } on ApiException catch (error) {
-      if (error.esRechazoDefinitivo) _inciertas.remove(huella);
+      if (error.esRechazoDefinitivo) await _olvidarIncierta(huella);
       rethrow;
+    }
+  }
+
+  Future<void> _olvidarIncierta(String huella) async {
+    if (_inciertas.remove(huella) == null) return;
+    try {
+      await _guardarInciertas();
+    } catch (_) {
+      // El resultado ya se conoce; un residuo en disco solo reutiliza la clave,
+      // que el servidor respondería con el mismo recibo.
     }
   }
 
@@ -676,5 +734,44 @@ class Servicio {
   Future<Uint8List> inventarioXlsx() async {
     final respuesta = await api.descargar('/reportes/inventario.xlsx');
     return respuesta.bodyBytes;
+  }
+}
+
+/// Alta comercial persistida cuyo resultado quedó incierto.
+class _Incierta {
+  const _Incierta({
+    required this.huella,
+    required this.clave,
+    required this.id,
+    required this.guardadaEn,
+  });
+
+  final String huella;
+  final String clave;
+  final String id;
+  final DateTime guardadaEn;
+
+  ({String clave, String id}) get ids => (clave: clave, id: id);
+
+  Map<String, dynamic> aJson() => {
+    'huella': huella,
+    'clave': clave,
+    'id': id,
+    'guardada_en': guardadaEn.toUtc().toIso8601String(),
+  };
+
+  static _Incierta? desde(dynamic json) {
+    if (json is! Map) return null;
+    final huella = json['huella'];
+    final clave = json['clave'];
+    final id = json['id'];
+    if (huella is! String || clave is! String || id is! String) return null;
+    final fecha = DateTime.tryParse(json['guardada_en']?.toString() ?? '');
+    return _Incierta(
+      huella: huella,
+      clave: clave,
+      id: id,
+      guardadaEn: fecha?.toUtc() ?? DateTime.now().toUtc(),
+    );
   }
 }

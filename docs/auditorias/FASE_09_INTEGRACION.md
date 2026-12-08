@@ -20,7 +20,7 @@ Ningún estado se basa en simulaciones presentadas como evidencia.
 |---|---|
 | `uv run pytest` (backend, PostgreSQL real) | 172 pasadas, 0 fallidas |
 | `ruff check`, `ruff format --check`, `mypy app tests` | sin hallazgos |
-| `flutter analyze` / `flutter test` (escritorio) | sin hallazgos / 41 pasadas, 2 omitidas (e2e sin variables) |
+| `flutter analyze` / `flutter test` (escritorio) | sin hallazgos / 45 pasadas, 2 omitidas (e2e sin variables) |
 | `make desktop-e2e` (uvicorn + base `_test`) | 2/2 pasadas, repetido 2 veces |
 | `scripts/carga_local.sh` (10 000 SKU) | ver §3 |
 | `make backend-openapi` | `contracts/openapi.json` sin cambios respecto a la app |
@@ -108,7 +108,7 @@ bloqueado por contrato (el servidor asigna el código).
 | F9-03 | P3 | "Anular" se ofrecía en ventas con devoluciones parciales, que el servidor rechaza. | Corregido en escritorio. |
 | F9-04 | P3 | Exportación Excel sin botón en escritorio. | Corregido. |
 | F9-05 | P1 | Anular en escritorio reingresaba todo el stock con un motivo fijo (RN-34). | Corregido: pide motivo y unidades dañadas. |
-| F9-06 | P1 | Altas comerciales de escritorio con ID nuevo en cada intento: una respuesta perdida más un reintento duplicaban el efecto (RN-67). | Corregido en memoria (`reintento_comercial_test`). Tras reiniciar la app no se recuerda. |
+| F9-06 | P1 | Altas comerciales de escritorio con ID nuevo en cada intento: una respuesta perdida más un reintento duplicaban el efecto (RN-67). | Corregido y persistido: clave, ID y contenido incierto se guardan en `operaciones_inciertas.json` antes de enviar (vigencia 7 días), así el reintento tras reiniciar usa el mismo ID y el servidor devuelve el recibo. Pruebas en `reintento_comercial_test` e `inciertas_persistencia_test`. |
 | F9-07 | P2 | La anulación publicaba la venta como `DEVUELTA_TOTAL` en el feed. | Corregido (`test_anulacion_publica_venta_anulada_en_el_feed`). |
 | F9-08 | P2 | Dos confirmaciones simultáneas del QR podían dar 500 por el índice único. | Corregido con `FOR UPDATE`. |
 | F9-09 | P3 | El hub no cerraba el socket si fallaba el aviso; el escritorio reconectaba tras 4000; Dart truncaba decimales. | Corregidos. |

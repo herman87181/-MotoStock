@@ -558,3 +558,36 @@ Cierra el pendiente 4 de la sección «Fases 5, 5b y 9».
 - El aviso compara contra el stock que el cliente conoce en ese momento; si el
   stock cambia después de la última recarga, el servidor seguirá siendo la
   autoridad al confirmar (`VERSION_STOCK_OBSOLETA`).
+
+## Persistencia de altas comerciales inciertas (F9-06) — 2026-12-08
+
+Cierra la limitación de F9-06: antes, la clave de idempotencia y el ID de una
+entrada, devolución, anulación, conteo, producto o código sobrevivían solo en
+memoria; tras cerrar la app, repetir la operación creaba un ID nuevo y podía
+duplicar el efecto si la respuesta original se había perdido.
+
+### Cambios
+
+- `desktop/lib/api/servicio.dart`: `_postComercial` persiste en
+  `operaciones_inciertas.json` la huella (ruta + contenido), la
+  `Idempotency-Key` y el ID **antes** de enviar, y la elimina al confirmar o al
+  recibir un rechazo definitivo. Los registros vencen a los 7 días.
+- `AppState` inyecta ese almacén. Si el disco no está disponible, se mantiene el
+  comportamiento anterior en memoria y nunca se bloquea el envío por no poder
+  escribir el archivo.
+- La vigencia evita reutilizar una clave vieja para un contenido idéntico que el
+  usuario quiera registrar legítimamente mucho después.
+
+### Pruebas (reales, 2026-12-08)
+
+| Comando | Resultado |
+|---|---|
+| Escritorio `flutter analyze` / `flutter test` | limpio / 45 pasadas, 2 omitidas (e2e) |
+| `inciertas_persistencia_test.dart` (nuevo) | 4 pasadas: mismo ID tras instancia nueva, contenido distinto con ID nuevo, registro vencido ignorado y rechazo definitivo que borra la clave |
+
+### Limitaciones
+
+- Si el archivo no se puede escribir, el reintento solo es idempotente dentro de
+  la misma sesión.
+- La detección de "misma operación" sigue siendo por contenido exacto: el
+  usuario debe reintentar con los mismos datos.

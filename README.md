@@ -62,7 +62,7 @@ Esta sección registra el avance real y no modifica la especificación anterior.
   ```
 - **Estado verificado (2026-12-08):** backend con 172 pruebas reales sobre
   PostgreSQL 17 `motostock_test`; escritorio con `flutter analyze` limpio,
-  41 pruebas pasadas (2 e2e omitidas sin variables) y build Linux debug;
+  45 pruebas pasadas (2 e2e omitidas sin variables) y build Linux debug;
   Android con 111 pruebas JVM y el E2E real contra el backend, incluida la
   vinculación QR PC ↔ móvil; `contracts/openapi.json` con 64 rutas y 72
   operaciones.
