@@ -1,71 +1,106 @@
-# MotoStock — especificación técnica v1.0
+# MotoStock Lite
 
-**Estado:** línea base de análisis aprobada; diseño técnico para implementar y verificar. Fecha: 7 de diciembre de 2026. No contiene una aplicación ya implementada, migraciones ejecutadas ni recursos de producción creados.
+Gestor de inventario **completamente local** para una tienda de repuestos de
+motocicleta. Funciona en escritorio Linux (y está preparado para Windows) con
+Flutter y SQLite. No usa internet, servidores, cuentas, sincronización ni
+servicios externos.
 
-MotoStock es un sistema de inventario y punto de venta de repuestos de motocicletas para una tienda y un propietario. Android puede funcionar como POS independiente offline o como lector remoto para una PC; el escritorio Linux/Windows es online. Los dos comparten PostgreSQL a través de FastAPI.
+## Alcance
 
-## Cómo utilizar este paquete
+- Panel de inicio con resumen del inventario y alertas de stock.
+- Registro, edición y desactivación lógica de productos.
+- Creación, edición y desactivación de categorías.
+- Precios de venta en céntimos enteros.
+- Entradas, salidas y ajustes justificados de inventario.
+- Consulta de existencias, búsqueda de productos y kardex.
+- Alertas de stock bajo y agotado.
+- Copia de seguridad local consistente y verificación de integridad.
 
-1. Copiar el contenido a la raíz de una carpeta de proyecto o repositorio privado nuevo. Si ya existe código, no sobrescribirlo sin revisar diferencias.
-2. Abrir la carpeta en OpenCode, leer `AGENTS.md` y pegar `prompts/01_opencode.md`. Trabajar en fases, con pruebas locales antes de avanzar. No usar credenciales de ASEPENT ni de otros proyectos.
-3. Al terminar cada fase, revisar el informe y entregar `prompts/02_claude_auditoria.md` a Claude Code para revisión independiente.
+Fuera de alcance: ventas, pagos, devoluciones comerciales, clientes, fiados,
+caja, facturación electrónica, Android, FastAPI, PostgreSQL, Supabase, Render,
+WebSockets, QR, escaneo remoto, sincronización, inicio de sesión, etiquetas PDF,
+exportación a Excel y control entre dispositivos.
 
-## Índice normativo
+## Requisitos
 
-| Archivo | Contenido |
-|---|---|
-| [01_alcance_requerimientos.md](docs/01_alcance_requerimientos.md) | 53 RF (48 MVP), 26 RNF y límites |
-| [02_reglas_negocio.md](docs/02_reglas_negocio.md) | 90 reglas activas; RN-25 retirada |
-| [03_arquitectura.md](docs/03_arquitectura.md) | Stack, módulos, decisiones y estructura |
-| [04_modelo_datos.md](docs/04_modelo_datos.md) | 25 tablas, relaciones, tipos, índices y transacciones |
-| [05_api_rest.md](docs/05_api_rest.md) | Contrato de rutas, errores, cuerpos y respuestas |
-| [06_websocket.md](docs/06_websocket.md) | Protocolo del lector y notificaciones |
-| [07_sincronizacion.md](docs/07_sincronizacion.md) | Outbox, cursor, idempotencia, autoridad y fallos |
-| [08_seguridad_infra.md](docs/08_seguridad_infra.md) | Auth, PIN, Docker, despliegue, backups |
-| [09_interfaces_documentos.md](docs/09_interfaces_documentos.md) | Pantallas, flujos, PDF, Excel, alertas |
-| [10_implementacion_pruebas.md](docs/10_implementacion_pruebas.md) | Fases, matriz de aceptación, auditoría y entregables |
-| [contracts/ejemplos.json](contracts/ejemplos.json) | Ejemplos JSON verificables de contratos críticos |
+- Flutter estable (probado con Flutter 3.50.2 / Dart 3.14.2).
+- Linux: CMake, Ninja, clang y GTK 3 (`libgtk-3-dev`).
+- Windows: Visual Studio 2022 con “Desktop development with C++”.
+- No se requiere base de datos externa.
 
-**Precedencia:** decisiones explícitas del propietario y reglas de negocio > requerimientos vigentes > invariantes de sincronización/seguridad > contratos y diseño > propuestas de bibliotecas. Ante contradicción, no improvisar: registrar una ADR y resolver antes de implementar la parte afectada. Las decisiones técnicas de detalle nuevas se señalan como propuestas de implementación en los documentos; se pueden validar localmente sin cambiar el alcance.
+## Ejecutar desde el código fuente
 
-## Decisiones importantes
+```bash
+cd desktop
+flutter pub get
+flutter run -d linux
+```
 
-- Flutter/Dart desktop, no React, Tailwind CSS, shadcn/ui, Electron, Tauri ni Wails. Se conserva la estética shadcn mediante widgets Flutter. Android nativo Kotlin/Compose/Material 3.
-- Una sola autoridad comercial a la vez. Si PC tiene control y ambos pierden internet, móvil no puede vender hasta transferencia segura; esta limitación fue aceptada. Si móvil conserva permiso offline, PC no puede tomarlo unilateralmente.
-- Solo efectivo, Yape y Plin; pagos mixtos, descuentos fijos, sin verificación bancaria automática, clientes anónimos, sin fiado.
-- Sin costos de adquisición ni ganancias, fotos, facturación electrónica, lector físico, caja, proveedores avanzados o roles de trabajadores en MVP.
-- Infraestructura local primero; Render y Supabase solo con autorización posterior. No se asume que el plan gratuito sea adecuado.
+En Windows:
 
-La especificación sirve para arrancar, no certifica que el software cumpla las reglas. Los ejemplos y esquemas son de diseño; OpenCode deberá crear migraciones ejecutables, OpenAPI exhaustivo y pruebas reales. Véase el listado de decisiones de detalle de `03_arquitectura.md` y la matriz de pruebas.
+```powershell
+cd desktop
+flutter pub get
+flutter run -d windows
+```
 
----
+## Compilar
 
-## Anexo de implementación (fuera de la línea base)
+Linux:
 
-Esta sección registra el avance real y no modifica la especificación anterior.
+```bash
+cd desktop
+flutter build linux --release
+```
 
-- **Fase actual:** fases 0–9 implementadas y verificadas en local; fase 10
-  (despliegue y backups) solo con autorización explícita. Detalle en
-  [`docs/estado_implementacion.md`](docs/estado_implementacion.md).
-- **Versiones fijadas:** [`docs/decisiones/ADR-0001-versiones-fase-0.md`](docs/decisiones/ADR-0001-versiones-fase-0.md).
-- **Requisitos locales:** Python 3.13 vía `uv`, Docker + Compose, JDK 17,
-  Android SDK y Flutter 3.50.2 para escritorio.
-- **Comandos iniciales:**
-  ```bash
-  cp .env.example .env          # ajustar solo para desarrollo local
-  make db-up                    # PostgreSQL 17 en 127.0.0.1:5432
-  make backend-install          # uv sync --frozen
-  make backend-migrate          # Alembic
-  make backend-dev              # API en 127.0.0.1:8000
-  make backend-test-integration # pytest contra PostgreSQL real de pruebas
-  make check                    # ruff, mypy, pytest unitario, flutter analyze/test
-  ```
-- **Estado verificado (2026-12-08):** backend con 172 pruebas reales sobre
-  PostgreSQL 17 `motostock_test`; escritorio con `flutter analyze` limpio,
-  45 pruebas pasadas (2 e2e omitidas sin variables) y build Linux debug;
-  Android con 114 pruebas JVM y el E2E real contra el backend, incluida la
-  vinculación QR PC ↔ móvil; `contracts/openapi.json` con 64 rutas y 72
-  operaciones.
-- **Pendiente:** prueba en dispositivo Android físico (cámara, Keystore, PDF
-  compartido, notificaciones y lector remoto), build/instalación en Windows,
-  almacenamiento cifrado de tokens en Windows y fase 10 (despliegue, backups).
+El ejecutable queda en `desktop/build/linux/x64/release/bundle/`.
+
+Windows (preparado, no verificado en este entorno Linux):
+
+```powershell
+cd desktop
+flutter build windows --release
+```
+
+El resultado queda en `desktop/build/windows/x64/runner/Release/`.
+
+## Datos
+
+La base SQLite se guarda en la carpeta persistente de datos de la aplicación,
+nunca en una carpeta temporal ni junto al ejecutable. La ruta exacta se muestra
+en **Configuración → Datos locales**. Referencia habitual:
+
+- Linux: `~/.local/share/com.motostock.lite/motostock.db`
+- Windows: `%APPDATA%\com.motostock\motostock_lite\motostock.db`
+
+Se activan claves foráneas y modo WAL. El stock nunca puede ser negativo y todo
+cambio de existencias queda registrado como movimiento inmutable.
+
+## Copia de seguridad y restauración
+
+En **Configuración → Copia de seguridad** pulsa el botón y elige la ubicación.
+La copia se genera con `VACUUM INTO` (instantánea consistente aunque la base
+esté abierta y use WAL) y se verifica con `PRAGMA integrity_check` antes de
+entregarla. No se copian a mano los archivos `-wal`/`-shm`.
+
+El procedimiento de restauración está en
+[docs/respaldo_restauracion.md](docs/respaldo_restauracion.md).
+
+## Pruebas
+
+```bash
+cd desktop
+flutter analyze
+flutter test
+flutter build linux --release
+```
+
+Los resultados reales de la entrega se registran en
+[docs/pruebas.md](docs/pruebas.md).
+
+## Documentación
+
+- [Instalación y uso](docs/instalacion_uso.md)
+- [Respaldo y restauración](docs/respaldo_restauracion.md)
+- [Pruebas](docs/pruebas.md)
+- [Decisión de arquitectura Lite](docs/decisiones/ADR-Lite-001-arquitectura.md)
