@@ -1,7 +1,7 @@
-name: motostock_desktop
-description: "MotoStock escritorio (Linux/Windows)"
+name: motostock_lite
+description: "MotoStock Lite: gestor de inventario local para escritorio."
 publish_to: "none"
-version: 0.1.0+1
+version: 1.0.0+1
 
 environment:
   sdk: ^3.14.2
@@ -9,11 +9,12 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  material_ui: ^1.12.0
-  http: ^1.6.0
+  file_selector: ^1.0.3
   intl: ^0.20.3
+  material_ui: ^1.12.0
+  path: ^1.9.1
   path_provider: ^2.1.6
-  qr_flutter: ^4.1.0
+  sqflite_common_ffi: ^2.4.0
 
 dev_dependencies:
   flutter_test:

@@ -90,12 +90,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "com.motostock" "\0"
-            VALUE "FileDescription", "motostock_desktop" "\0"
+            VALUE "FileDescription", "MotoStock Lite" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
-            VALUE "InternalName", "motostock_desktop" "\0"
+            VALUE "InternalName", "motostock_lite" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 com.motostock. All rights reserved." "\0"
-            VALUE "OriginalFilename", "motostock_desktop.exe" "\0"
-            VALUE "ProductName", "motostock_desktop" "\0"
+            VALUE "OriginalFilename", "motostock_lite.exe" "\0"
+            VALUE "ProductName", "motostock_lite" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END
