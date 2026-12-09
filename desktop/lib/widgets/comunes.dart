@@ -1,10 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../api/api_exception.dart';
+import '../datos/error_datos.dart';
 import '../theme.dart';
 
 String mensajeDeError(Object error) {
-  if (error is ApiException) return error.mensaje;
+  if (error is ErrorDatos) return error.mensaje;
   return 'Ocurrió un error inesperado: $error';
 }
 

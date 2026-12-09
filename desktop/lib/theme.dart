@@ -62,34 +62,3 @@ ThemeData temaMotoStock() {
     ),
   );
 }
-
-/// Etiquetas legibles para los estados del control comercial.
-String etiquetaControl(String estado) {
-  switch (estado) {
-    case 'DESKTOP_ACTIVE':
-      return 'PC con control';
-    case 'MOBILE_ACTIVE':
-      return 'Móvil con control';
-    case 'TRANSFERRING':
-      return 'Transferencia en curso';
-    case 'UNASSIGNED':
-      return 'Sin asignar';
-    default:
-      return estado;
-  }
-}
-
-String etiquetaVenta(String estado) {
-  switch (estado) {
-    case 'CONFIRMADA':
-      return 'Confirmada';
-    case 'DEVUELTA_PARCIAL':
-      return 'Devuelta parcial';
-    case 'DEVUELTA_TOTAL':
-      return 'Devuelta total';
-    case 'ANULADA':
-      return 'Anulada';
-    default:
-      return estado;
-  }
-}
