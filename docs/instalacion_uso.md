@@ -35,6 +35,37 @@ flutter run -d linux
 
 ## 2. Instalación en Windows
 
+### Opción A: descargar el ejecutable desde GitHub (un solo comando)
+
+El flujo `.github/workflows/windows-release.yml` compila la aplicación en
+GitHub Actions (`windows-latest`) y publica la release `windows-latest` con el
+archivo `MotoStock-Lite-Windows-x64.zip`.
+
+En PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/herman87181/-MotoStock/motostock-lite/scripts/instalar_windows.ps1 | iex
+```
+
+En `cmd`:
+
+```cmd
+powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/herman87181/-MotoStock/motostock-lite/scripts/instalar_windows.ps1 | iex"
+```
+
+El comando descarga la última compilación, la instala en
+`%LOCALAPPDATA%\Programs\MotoStockLite` y abre `motostock_lite.exe`. Si el
+repositorio tiene otro propietario o nombre, define `MOTOSTOCK_REPO` (por
+ejemplo `usuario/repositorio`) antes de ejecutarlo.
+
+La descarga directa del zip está en:
+
+```text
+https://github.com/herman87181/-MotoStock/releases/latest/download/MotoStock-Lite-Windows-x64.zip
+```
+
+### Opción B: compilar desde el código
+
 Requisitos: Windows 10/11, Flutter estable y Visual Studio 2022 con el paquete
 “Desktop development with C++”.
 
@@ -53,9 +84,9 @@ flutter build windows --release
 El resultado queda en `desktop\build\windows\x64\runner\Release\`. Copia toda la
 carpeta `Release`; el `.exe` necesita las DLL y la carpeta `data`.
 
-> La compilación de Windows está preparada en el repositorio, pero en esta
-> entrega no se ejecutó porque el entorno de trabajo es Linux. No se declara
-> verificada hasta probarla en un equipo Windows.
+> La compilación de Windows se automatiza en GitHub Actions; en el entorno
+> Linux de entrega no se ejecutó. No se declara verificada en un equipo Windows
+> hasta probarla allí.
 
 ## 3. Primer uso
 

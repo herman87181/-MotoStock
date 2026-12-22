@@ -1,0 +1,81 @@
+name: Windows release
+
+on:
+  push:
+    branches:
+      - motostock-lite
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    name: Compilar y publicar Windows
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - name: Descargar codigo
+        uses: actions/checkout@v4
+
+      - name: Configurar Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Instalar dependencias
+        run: flutter pub get
+
+      - name: Analisis estatico
+        run: flutter analyze
+
+      - name: Pruebas
+        run: flutter test
+
+      - name: Compilar Windows Release
+        run: flutter build windows --release
+
+      - name: Empaquetar ejecutable
+        shell: pwsh
+        working-directory: ${{ github.workspace }}
+        run: |
+          New-Item -ItemType Directory -Path dist -Force | Out-Null
+          Compress-Archive -Path "desktop/build/windows/x64/runner/Release/*" -DestinationPath "dist/MotoStock-Lite-Windows-x64.zip" -Force
+          Get-FileHash "dist/MotoStock-Lite-Windows-x64.zip" -Algorithm SHA256 |
+            ForEach-Object { "$($_.Hash.ToLower())  MotoStock-Lite-Windows-x64.zip" } |
+            Set-Content -Path "dist/MotoStock-Lite-Windows-x64.zip.sha256" -Encoding ascii
+
+      - name: Guardar artefacto
+        uses: actions/upload-artifact@v4
+        with:
+          name: MotoStock-Lite-Windows-x64
+          path: |
+            dist/MotoStock-Lite-Windows-x64.zip
+            dist/MotoStock-Lite-Windows-x64.zip.sha256
+          if-no-files-found: error
+
+      - name: Publicar release de Windows
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: windows-latest
+          name: MotoStock Lite - Windows (ultima compilacion)
+          body: |
+            Ejecutable de Windows compilado automaticamente desde la rama
+            `motostock-lite` (commit ${{ github.sha }}).
+
+            Instalacion en una PC Windows con un solo comando (PowerShell):
+
+            ```powershell
+            irm https://raw.githubusercontent.com/${{ github.repository }}/motostock-lite/scripts/instalar_windows.ps1 | iex
+            ```
+          files: |
+            dist/MotoStock-Lite-Windows-x64.zip
+            dist/MotoStock-Lite-Windows-x64.zip.sha256
+          overwrite_files: true
+          fail_on_unmatched_files: true
+          make_latest: true

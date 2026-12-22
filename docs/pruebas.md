@@ -67,9 +67,24 @@ base en la carpeta persistente:
 ## Windows
 
 La carpeta `desktop/windows/` está configurada (nombre de proyecto
-`motostock_lite`, título `MotoStock Lite`, recursos de versión). **No se
-compiló ni se ejecutó en Windows** porque el entorno de entrega es Linux; no se
-declara verificado.
+`motostock_lite`, título `MotoStock Lite`, recursos de versión).
+
+El flujo `.github/workflows/windows-release.yml` ejecuta en `windows-latest`:
+
+```powershell
+flutter pub get
+flutter analyze
+flutter test
+flutter build windows --release
+```
+
+y publica el zip de la carpeta `Release` en la release `windows-latest`, que se
+instala en Windows con un solo comando (ver
+[docs/instalacion_uso.md](instalacion_uso.md)).
+
+> En el entorno Linux de entrega no se ejecutó la compilación local de Windows
+> ni se ha lanzado todavía el flujo en GitHub; no se declara verificado hasta
+> ejecutarlo y probar el `.exe` en un equipo Windows.
 
 ## Pendiente / limitaciones conocidas
 

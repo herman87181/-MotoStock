@@ -64,6 +64,35 @@ flutter build windows --release
 
 El resultado queda en `desktop/build/windows/x64/runner/Release/`.
 
+## Descargar el ejecutable de Windows desde GitHub
+
+El flujo [`.github/workflows/windows-release.yml`](.github/workflows/windows-release.yml)
+compila y prueba la aplicación en `windows-latest` al hacer push a la rama
+`motostock-lite` o a una etiqueta `v*`, y publica el paquete
+`MotoStock-Lite-Windows-x64.zip` (con su `.sha256`) en la release
+`windows-latest`.
+
+En una PC Windows, desde PowerShell, se descarga, instala en
+`%LOCALAPPDATA%\Programs\MotoStockLite` y se abre con un solo comando:
+
+```powershell
+irm https://raw.githubusercontent.com/herman87181/-MotoStock/motostock-lite/scripts/instalar_windows.ps1 | iex
+```
+
+Desde `cmd`:
+
+```cmd
+powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://raw.githubusercontent.com/herman87181/-MotoStock/motostock-lite/scripts/instalar_windows.ps1 | iex"
+```
+
+Si el repositorio tiene otro propietario o nombre, define `MOTOSTOCK_REPO`
+antes del comando:
+
+```powershell
+$env:MOTOSTOCK_REPO = "usuario/repositorio"
+irm https://raw.githubusercontent.com/usuario/repositorio/motostock-lite/scripts/instalar_windows.ps1 | iex
+```
+
 ## Datos
 
 La base SQLite se guarda en la carpeta persistente de datos de la aplicación,
