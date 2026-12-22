@@ -129,11 +129,14 @@ void main() {
       canal.iniciar();
       await primeraConexion;
       await canal.cambiosConexion.firstWhere((c) => c);
-      await servidor.actual!.close(1011);
-      await canal.cambiosConexion.firstWhere((c) => !c);
-      await canal.cambiosConexion
+      final desconectado = canal.cambiosConexion.firstWhere((c) => !c);
+      final reconectado = canal.cambiosConexion
+          .skip(1)
           .firstWhere((c) => c)
           .timeout(const Duration(seconds: 5));
+      await servidor.actual!.close(1011);
+      await desconectado;
+      await reconectado;
       expect(conexiones.length, 2);
       await sub.cancel();
       await canal.cerrar();
@@ -158,8 +161,9 @@ void main() {
       canal.iniciar();
       await primeraConexion;
       await canal.cambiosConexion.firstWhere((c) => c);
+      final desconectado = canal.cambiosConexion.firstWhere((c) => !c);
       await servidor.actual!.close(cierreReemplazada);
-      await canal.cambiosConexion.firstWhere((c) => !c);
+      await desconectado;
       await Future<void>.delayed(const Duration(milliseconds: 400));
       expect(servidor.cabecerasAuth.length, 1);
       expect(canal.reemplazada, isTrue);
@@ -247,12 +251,13 @@ void main() {
       );
 
       // Se cae la conexión: pausa; al volver, reanuda la misma sesión y carrito.
-      // Suscribirse antes del cierre evita perder el evento por ser broadcast.
-      final reanudacionPendiente = servidor.esperar('scanner.start');
-      await servidor.actual!.close(1011);
-      await lector.cambios.firstWhere(
+      // Suscribirse antes del cierre evita perder eventos por ser broadcast.
+      final pausa = lector.cambios.firstWhere(
         (_) => lector.estado == EstadoLector.pausado,
       );
+      final reanudacionPendiente = servidor.esperar('scanner.start');
+      await servidor.actual!.close(1011);
+      await pausa;
       final reanudacion = await reanudacionPendiente;
       expect(reanudacion['sesion_id'], 'ses-1');
       expect(reanudacion['datos']['operacion_cliente_id'], 'carrito-1');
