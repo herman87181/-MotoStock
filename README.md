@@ -69,3 +69,18 @@ Esta sección registra el avance real y no modifica la especificación anterior.
 - **Pendiente:** prueba en dispositivo Android físico (cámara, Keystore, PDF
   compartido, notificaciones y lector remoto), build/instalación en Windows,
   almacenamiento cifrado de tokens en Windows y fase 10 (despliegue, backups).
+
+### Descarga de escritorio en Windows
+
+Al publicar una versión como GitHub Release, puedes instalar el último paquete
+estable desde PowerShell con un solo comando (sin permisos de administrador):
+
+```powershell
+irm https://raw.githubusercontent.com/herman87181/-MotoStock/master/scripts/instalar_windows.ps1 | iex
+```
+
+El script descarga el release público más reciente, valida su SHA-256, instala
+los archivos bajo `%LOCALAPPDATA%` y crea un acceso directo en el menú Inicio.
+La app de escritorio requiere conexión a una API FastAPI configurada; este
+paquete no incluye ni despliega el backend. Para compilar y publicar un release,
+consulta [desktop/README.md](desktop/README.md).

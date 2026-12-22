@@ -661,3 +661,14 @@ automática real; solo queda repetirlas en un teléfono físico.
 | Comando | Resultado |
 |---|---|
 | Android `./gradlew :app:testDebugUnitTest` | 114 pruebas, 0 fallos, 1 omitida (e2e) |
+
+---
+
+## Distribución Windows del escritorio — AC-34 (2026-12-22)
+
+- **Estado:** `EN_CURSO`; workflow e instalador preparados, pendiente ejecutar en GitHub y probar en Windows real.
+- **Cambios:** `.github/workflows/desktop.yml` compila Release en `windows-2022`, conserva analyze/test, empaqueta el bundle completo, publica artefacto de CI por 14 días y genera un GitHub Release al subir un tag `v*`. El paquete incluye SHA-256. `scripts/instalar_windows.ps1` descarga el último release público, verifica el hash, instala por usuario y crea acceso directo en el menú Inicio. Instrucciones en `README.md` y `desktop/README.md`.
+- **Verificación local ejecutada:** en `desktop/`, Flutter 3.50.2: `flutter analyze` limpio; `flutter test` terminó con 45 pasadas y 2 pruebas e2e omitidas por falta de variables `MOTOSTOCK_E2E_*`. `git diff --check` pasó y el YAML del workflow se pudo parsear.
+- **No ejecutado:** build Windows, prueba del script PowerShell, GitHub Actions, creación de release e instalación/smoke test en Windows. El host es Linux, no tiene `pwsh` ni `actionlint`, y no se hizo push.
+- **Pendiente operativo:** la rama local es `master` sin upstream, mientras que el remoto tiene como default `motostock-lite`. Este cambio queda local; seleccionar conscientemente la rama destino antes de publicar y no sobrescribir la rama remota existente. Tras incorporar el workflow a la rama deseada, subir un tag `vX.Y.Z` para generar el release. No se creó tag ni se publicó recurso remoto.
+- **Limitación de seguridad pendiente:** los tokens de sesión Windows siguen sin cifrado adicional (F9-10); esta entrega no cambia almacenamiento ni afirma que Windows esté listo para uso comercial.
