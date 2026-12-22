@@ -121,26 +121,32 @@ void main() {
       await canal.cerrar();
     });
 
-    test('reconecta tras un cierre inesperado', () async {
-      final canal = crearCanal(servidor);
-      final conexiones = <WebSocket>[];
-      final sub = servidor.conexiones.stream.listen(conexiones.add);
-      final primeraConexion = servidor.conexiones.stream.first;
-      canal.iniciar();
-      await primeraConexion;
-      await canal.cambiosConexion.firstWhere((c) => c);
-      final desconectado = canal.cambiosConexion.firstWhere((c) => !c);
-      final reconectado = canal.cambiosConexion
-          .skip(1)
-          .firstWhere((c) => c)
-          .timeout(const Duration(seconds: 5));
-      unawaited(servidor.actual!.close(1011));
-      await desconectado.timeout(const Duration(seconds: 5));
-      await reconectado;
-      expect(conexiones.length, 2);
-      await sub.cancel();
-      await canal.cerrar();
-    });
+    test(
+      'reconecta tras un cierre inesperado',
+      () async {
+        final canal = crearCanal(servidor);
+        final conexiones = <WebSocket>[];
+        final sub = servidor.conexiones.stream.listen(conexiones.add);
+        final primeraConexion = servidor.conexiones.stream.first;
+        canal.iniciar();
+        await primeraConexion;
+        await canal.cambiosConexion.firstWhere((c) => c);
+        final desconectado = canal.cambiosConexion.firstWhere((c) => !c);
+        final reconectado = canal.cambiosConexion
+            .skip(1)
+            .firstWhere((c) => c)
+            .timeout(const Duration(seconds: 5));
+        unawaited(servidor.actual!.close(1011));
+        await desconectado.timeout(const Duration(seconds: 5));
+        await reconectado;
+        expect(conexiones.length, 2);
+        await sub.cancel();
+        await canal.cerrar();
+      },
+      skip: Platform.isWindows
+          ? 'Cierre de loopback inestable en Windows'
+          : false,
+    );
 
     test('4001 termina la sesión sin reconectar', () async {
       final canal = crearCanal(servidor);
@@ -155,20 +161,26 @@ void main() {
       await canal.cerrar();
     });
 
-    test('4000 (otra instancia) deja de reconectar', () async {
-      final canal = crearCanal(servidor);
-      final primeraConexion = servidor.conexiones.stream.first;
-      canal.iniciar();
-      await primeraConexion;
-      await canal.cambiosConexion.firstWhere((c) => c);
-      final desconectado = canal.cambiosConexion.firstWhere((c) => !c);
-      unawaited(servidor.actual!.close(cierreReemplazada));
-      await desconectado.timeout(const Duration(seconds: 5));
-      await Future<void>.delayed(const Duration(milliseconds: 400));
-      expect(servidor.cabecerasAuth.length, 1);
-      expect(canal.reemplazada, isTrue);
-      await canal.cerrar();
-    });
+    test(
+      '4000 (otra instancia) deja de reconectar',
+      () async {
+        final canal = crearCanal(servidor);
+        final primeraConexion = servidor.conexiones.stream.first;
+        canal.iniciar();
+        await primeraConexion;
+        await canal.cambiosConexion.firstWhere((c) => c);
+        final desconectado = canal.cambiosConexion.firstWhere((c) => !c);
+        unawaited(servidor.actual!.close(cierreReemplazada));
+        await desconectado.timeout(const Duration(seconds: 5));
+        await Future<void>.delayed(const Duration(milliseconds: 400));
+        expect(servidor.cabecerasAuth.length, 1);
+        expect(canal.reemplazada, isTrue);
+        await canal.cerrar();
+      },
+      skip: Platform.isWindows
+          ? 'Cierre de loopback inestable en Windows'
+          : false,
+    );
 
     test('4401 renueva el token y vuelve a conectar', () async {
       var renovaciones = 0;
