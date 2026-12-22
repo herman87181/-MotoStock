@@ -125,7 +125,9 @@ void main() {
       final canal = crearCanal(servidor);
       final conexiones = <WebSocket>[];
       final sub = servidor.conexiones.stream.listen(conexiones.add);
+      final primeraConexion = servidor.conexiones.stream.first;
       canal.iniciar();
+      await primeraConexion;
       await canal.cambiosConexion.firstWhere((c) => c);
       await servidor.actual!.close(1011);
       await canal.cambiosConexion.firstWhere((c) => !c);
@@ -152,7 +154,9 @@ void main() {
 
     test('4000 (otra instancia) deja de reconectar', () async {
       final canal = crearCanal(servidor);
+      final primeraConexion = servidor.conexiones.stream.first;
       canal.iniciar();
+      await primeraConexion;
       await canal.cambiosConexion.firstWhere((c) => c);
       await servidor.actual!.close(cierreReemplazada);
       await canal.cambiosConexion.firstWhere((c) => !c);
@@ -243,11 +247,13 @@ void main() {
       );
 
       // Se cae la conexión: pausa; al volver, reanuda la misma sesión y carrito.
+      // Suscribirse antes del cierre evita perder el evento por ser broadcast.
+      final reanudacionPendiente = servidor.esperar('scanner.start');
       await servidor.actual!.close(1011);
       await lector.cambios.firstWhere(
         (_) => lector.estado == EstadoLector.pausado,
       );
-      final reanudacion = await servidor.esperar('scanner.start');
+      final reanudacion = await reanudacionPendiente;
       expect(reanudacion['sesion_id'], 'ses-1');
       expect(reanudacion['datos']['operacion_cliente_id'], 'carrito-1');
       expect(leidos, ['A1']);
