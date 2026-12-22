@@ -14,25 +14,42 @@ $downloadHeaders = @{
 }
 
 try {
-    Write-Host 'Buscando la última versión estable de MotoStock...'
-    $release = Invoke-RestMethod -Uri "https://api.github.com/repos/$repository/releases/latest" -Headers $apiHeaders
-    $assetNames = @($release.assets | ForEach-Object { $_.name })
-    if ($assetNames -notcontains $zipName -or $assetNames -notcontains $checksumName) {
-        throw 'El release más reciente no incluye el paquete de Windows y su checksum.'
+    Write-Host 'Buscando el release estable más reciente de MotoStock Desktop...'
+    $releases = Invoke-RestMethod -Uri "https://api.github.com/repos/$repository/releases?per_page=100" -Headers $apiHeaders
+    $release = $releases |
+        Where-Object {
+            $candidate = $_
+            $assetNames = @($candidate.assets | ForEach-Object { $_.name })
+            -not $candidate.draft -and
+            -not $candidate.prerelease -and
+            $assetNames -contains $zipName -and
+            $assetNames -contains $checksumName
+        } |
+        Sort-Object -Property published_at -Descending |
+        Select-Object -First 1
+    if (-not $release) {
+        throw 'No hay un GitHub Release estable de MotoStock Desktop con los assets esperados.'
     }
 
     $tag = [string]$release.tag_name
     $safeTag = [regex]::Replace($tag, '[^A-Za-z0-9._-]', '_')
-    $downloadBase = "https://github.com/$repository/releases/download/$([uri]::EscapeDataString($tag))"
+    $zipAsset = $release.assets | Where-Object { $_.name -eq $zipName } | Select-Object -First 1
+    $checksumAsset = $release.assets | Where-Object { $_.name -eq $checksumName } | Select-Object -First 1
+    $downloadPrefix = "https://github.com/$repository/releases/download/"
+    if (-not $zipAsset.browser_download_url.StartsWith($downloadPrefix, [StringComparison]::OrdinalIgnoreCase) -or
+        -not $checksumAsset.browser_download_url.StartsWith($downloadPrefix, [StringComparison]::OrdinalIgnoreCase)) {
+        throw 'Las URLs de descarga no pertenecen a los releases oficiales de MotoStock.'
+    }
+
     $temporaryDirectory = Join-Path ([System.IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString('N'))
     $zipPath = Join-Path $temporaryDirectory $zipName
     $checksumPath = Join-Path $temporaryDirectory $checksumName
     $extractPath = Join-Path $temporaryDirectory 'extraido'
 
     New-Item -ItemType Directory -Path $temporaryDirectory | Out-Null
-    Write-Host "Descargando MotoStock $tag..."
-    Invoke-WebRequest -Uri "$downloadBase/$zipName" -OutFile $zipPath -Headers $downloadHeaders -UseBasicParsing
-    Invoke-WebRequest -Uri "$downloadBase/$checksumName" -OutFile $checksumPath -Headers $downloadHeaders -UseBasicParsing
+    Write-Host "Descargando MotoStock Desktop $tag..."
+    Invoke-WebRequest -Uri $zipAsset.browser_download_url -OutFile $zipPath -Headers $downloadHeaders -UseBasicParsing
+    Invoke-WebRequest -Uri $checksumAsset.browser_download_url -OutFile $checksumPath -Headers $downloadHeaders -UseBasicParsing
 
     $checksumContent = Get-Content -LiteralPath $checksumPath -Raw
     if ($checksumContent -notmatch '^\s*([A-Fa-f0-9]{64})\s+') {

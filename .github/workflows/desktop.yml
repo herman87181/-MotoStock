@@ -102,6 +102,14 @@ jobs:
           $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  motostock-windows-x64.zip" | Set-Content -LiteralPath "$zip.sha256" -Encoding ascii -NoNewline
 
+      - name: Smoke test del comando de instalación en Windows
+        if: github.ref == 'refs/heads/master'
+        shell: pwsh
+        run: |
+          $installerUrl = "https://raw.githubusercontent.com/$env:GITHUB_REPOSITORY/master/scripts/instalar_windows.ps1"
+          $installer = Invoke-RestMethod -Uri $installerUrl
+          Invoke-Expression $installer
+
       - name: Publicar artefacto de CI
         uses: actions/upload-artifact@v4
         with:

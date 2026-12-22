@@ -67,8 +67,10 @@ Esta sección registra el avance real y no modifica la especificación anterior.
   vinculación QR PC ↔ móvil; `contracts/openapi.json` con 64 rutas y 72
   operaciones.
 - **Pendiente:** prueba en dispositivo Android físico (cámara, Keystore, PDF
-  compartido, notificaciones y lector remoto), build/instalación en Windows,
-  almacenamiento cifrado de tokens en Windows y fase 10 (despliegue, backups).
+  compartido, notificaciones y lector remoto), instalación limpia y smoke test
+  en Windows, almacenamiento cifrado de tokens en Windows y fase 10 (despliegue,
+  backups). El bundle Windows Release ya se compiló en GitHub Actions; ver la
+  sección de descarga inferior.
 
 ### Descarga de escritorio en Windows
 
