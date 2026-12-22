@@ -134,8 +134,8 @@ void main() {
           .skip(1)
           .firstWhere((c) => c)
           .timeout(const Duration(seconds: 5));
-      await servidor.actual!.close(1011);
-      await desconectado;
+      unawaited(servidor.actual!.close(1011));
+      await desconectado.timeout(const Duration(seconds: 5));
       await reconectado;
       expect(conexiones.length, 2);
       await sub.cancel();
@@ -162,8 +162,8 @@ void main() {
       await primeraConexion;
       await canal.cambiosConexion.firstWhere((c) => c);
       final desconectado = canal.cambiosConexion.firstWhere((c) => !c);
-      await servidor.actual!.close(cierreReemplazada);
-      await desconectado;
+      unawaited(servidor.actual!.close(cierreReemplazada));
+      await desconectado.timeout(const Duration(seconds: 5));
       await Future<void>.delayed(const Duration(milliseconds: 400));
       expect(servidor.cabecerasAuth.length, 1);
       expect(canal.reemplazada, isTrue);
